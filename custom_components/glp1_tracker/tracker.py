@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 import logging
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfLength, UnitOfMass
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -24,6 +26,7 @@ from .calc import (
     next_dose,
     next_due,
     next_site,
+    pen_dose,
     suggest_site,
     weight_stats,
 )
@@ -62,6 +65,9 @@ SERIES_PAST_DAYS = 35
 SERIES_FUTURE_DAYS = 21
 SERIES_STEP_HOURS = 3
 
+# Doses in the table of the click calculator.
+CLICK_TABLE_DOSES = range(1, 13)
+
 type GLP1ConfigEntry = ConfigEntry[GLP1Tracker]
 
 
@@ -80,6 +86,9 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
         self._storage: Store[dict] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.records = TrackerData()
         self.selected_day: date | None = None
+        # The injection open in the editor: a copy, applied when saved.
+        self.draft: Injection | None = None
+        self.draft_is_new = False
         self._calc = LevelCalculator(self.model, [])
         self._daily_cache: dict[date, float] = {}
 
@@ -228,6 +237,8 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
         self.records.sort()
         if injections:
             self._rebuild_calc()
+            if self.draft and not self.draft_is_new and self.find(self.draft.id) is None:
+                self.draft = None
         self._save()
         await self.async_refresh()
 
@@ -259,6 +270,9 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
                 next_due_override=self.records.next_due_override,
                 start_weight=self.records.start_weight,
                 goal_weight=self.records.goal_weight,
+                vial_mg=self.records.vial_mg,
+                vial_water_ml=self.records.vial_water_ml,
+                units_per_click=self.records.units_per_click,
             ),
             "calc": self._calc,
             "cache": self._daily_cache,
@@ -365,6 +379,19 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
                 "protein": log.protein,
             },
             "month": month_overview(data, selected, tz, levels),
+            "pen": self._pen(data, dose),
+        }
+
+    @staticmethod
+    def _pen(data: TrackerData, dose: float | None) -> dict[str, Any] | None:
+        """Clicks for the next dose; None until the vial is filled in."""
+        if not data.vial_mg or not data.vial_water_ml:
+            return None
+        vial = (data.vial_mg, data.vial_water_ml, data.units_per_click)
+        return {
+            **(pen_dose(dose, *vial) if dose else {}),
+            "concentration": round(data.vial_mg / data.vial_water_ml, 2),
+            "table": [pen_dose(d, *vial) for d in CLICK_TABLE_DOSES],
         }
 
     # ----- mutations -----------------------------------------------------
@@ -393,13 +420,19 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
             pain=pain,
             notes=notes or "",
         )
-        data.injections.append(injection)
-        # The schedule continues from this injection, with the same dose.
-        data.next_due_override = None
-        data.next_site = None
-        data.next_dose = None
+        self._add_injection(injection)
         await self._async_changed(injections=True)
         return injection
+
+    def _add_injection(self, injection: Injection) -> None:
+        data = self.records
+        latest = not data.injections or injection.time >= data.injections[-1].time
+        data.injections.append(injection)
+        if latest:
+            # The schedule continues from this injection, with the same dose.
+            data.next_due_override = None
+            data.next_site = None
+            data.next_dose = None
 
     async def async_update_injection(self, injection: Injection, **changes: Any) -> None:
         for key, value in changes.items():
@@ -410,6 +443,51 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
     async def async_delete_injection(self, injection: Injection) -> None:
         self.records.injections.remove(injection)
         await self._async_changed(injections=True)
+
+    @callback
+    def async_open_draft(self, injection: Injection | None = None) -> None:
+        """Open an injection in the editor, or a new one with the planned dose and site."""
+        self.draft_is_new = injection is None
+        self.draft = (
+            replace(injection)
+            if injection
+            else Injection(
+                time=dt_util.now().replace(second=0, microsecond=0),
+                dose_mg=next_dose(self.records, self.default_dose) or 0.0,
+                site=next_site(self.records, self.sites),
+            )
+        )
+        self.async_update_listeners()
+
+    async def async_update_draft(self, **changes: Any) -> None:
+        if self.draft:
+            self.draft = replace(self.draft, **changes)
+            self.async_update_listeners()
+
+    @callback
+    def async_close_draft(self) -> None:
+        self.draft = None
+        self.async_update_listeners()
+
+    async def async_save_draft(self) -> None:
+        draft = self.draft
+        if draft is None:
+            return
+        if draft.time > dt_util.utcnow():
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="time_in_future")
+        if not draft.dose_mg:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="dose_required")
+        # Closed first, so pressing save twice logs it once.
+        self.draft = None
+        if self.draft_is_new:
+            self._add_injection(draft)
+        else:
+            self.records.injections = [draft if i.id == draft.id else i for i in self.records.injections]
+        await self._async_changed(injections=True)
+
+    async def async_delete_draft(self) -> None:
+        if self.draft and (injection := self.find(self.draft.id)):
+            await self.async_delete_injection(injection)
 
     async def async_set(self, **values: Any) -> None:
         """Set schedule or goal fields on the stored data."""

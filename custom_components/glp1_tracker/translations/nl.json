@@ -135,6 +135,10 @@
       },
       "dagoverzicht": {
         "name": "Dagoverzicht"
+      },
+      "kliks": {
+        "name": "Kliks",
+        "unit_of_measurement": "kliks"
       }
     },
     "number": {
@@ -158,6 +162,21 @@
       },
       "bijwerking": {
         "name": "{name}"
+      },
+      "flacon_mg": {
+        "name": "Flacon medicatie"
+      },
+      "flacon_water": {
+        "name": "Flacon water"
+      },
+      "eenheden_per_klik": {
+        "name": "Eenheden per klik"
+      },
+      "bewerken_dosis": {
+        "name": "Bewerken: dosis"
+      },
+      "bewerken_pijn": {
+        "name": "Bewerken: pijn"
       }
     },
     "select": {
@@ -172,11 +191,20 @@
           "6m": "6 maanden",
           "all": "Altijd"
         }
+      },
+      "injectie_bewerken": {
+        "name": "Injectie bewerken"
+      },
+      "bewerken_prikplek": {
+        "name": "Bewerken: prikplek"
       }
     },
     "datetime": {
       "volgende_injectie": {
         "name": "Volgende injectie"
+      },
+      "bewerken_tijdstip": {
+        "name": "Bewerken: datum en tijd"
       }
     },
     "date": {
@@ -187,11 +215,26 @@
     "text": {
       "dagnotitie": {
         "name": "Dagnotitie"
+      },
+      "bewerken_notitie": {
+        "name": "Bewerken: notitie"
       }
     },
     "button": {
       "injectie_registreren": {
         "name": "Injectie registreren"
+      },
+      "injectie_toevoegen": {
+        "name": "Injectie toevoegen"
+      },
+      "bewerken_opslaan": {
+        "name": "Bewerken: opslaan"
+      },
+      "bewerken_annuleren": {
+        "name": "Bewerken: annuleren"
+      },
+      "bewerken_verwijderen": {
+        "name": "Bewerken: verwijderen"
       }
     },
     "calendar": {
@@ -224,6 +267,9 @@
     },
     "csv_empty": {
       "message": "Geen injecties of gewichten gevonden in de CSV."
+    },
+    "time_in_future": {
+      "message": "Dit tijdstip ligt in de toekomst. Kies een moment in het verleden."
     }
   },
   "services": {

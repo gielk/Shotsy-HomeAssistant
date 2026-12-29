@@ -178,6 +178,7 @@ TEMPLATES = {
                 border="none",
             ),
             "grid": css(grid_template_areas='"i n"', grid_template_columns="auto auto", column_gap="6px"),
+            "img_cell": css(width="18px"),
             "icon": css(width="18px", color="var(--primary-color)"),
             "name": css(font_size="13px", font_weight="600", color="var(--primary-color)"),
         },
@@ -196,6 +197,7 @@ TEMPLATES = {
                 border="none",
             ),
             "grid": css(grid_template_areas='"i n"', grid_template_columns="auto auto", column_gap="8px"),
+            "img_cell": css(width="20px"),
             "icon": css(width="20px", color="#fff"),
             "name": css(font_size="14px", font_weight="600", color="#fff"),
         },
@@ -339,6 +341,61 @@ def more_info(entity: str) -> dict:
     return {"action": "more-info", "entity": entity}
 
 
+def press(button: str) -> dict:
+    return {
+        "action": "perform-action",
+        "perform_action": "button.press",
+        "target": {"entity_id": f"button.@P_{button}"},
+    }
+
+
+def value_row(
+    entity: str, icon: str, name: str, label: str, unit: str, step: float, minimum: float, maximum: float, decimals: int
+) -> dict:
+    """A setting with -/+ buttons. ``decimals`` 0 shows the value without trailing zeros."""
+    shown = "dosis(v)" if decimals == 0 else f"nl(v, {decimals})"
+    return {
+        "type": "custom:button-card",
+        "template": "glp1_rij",
+        "entity": entity,
+        "icon": icon,
+        "name": name,
+        "label": label,
+        "tap_action": {"action": "more-info"},
+        "custom_fields": {
+            "right": {
+                "card": {
+                    "type": "custom:button-card",
+                    "entity": entity,
+                    "show_icon": False,
+                    "show_name": False,
+                    "show_state": False,
+                    "custom_fields": {
+                        "val": js(
+                            f"const v = num('{entity}'); return v === null ? '—' : `${{{shown}}}<span style=\"font-size:12px;font-weight:500;${{sub}}\"> {unit}</span>`;"
+                        ),
+                        **stepper(entity, step, minimum, maximum),
+                    },
+                    "styles": {
+                        "card": css(padding="0", background="none", box_shadow="none", border="none"),
+                        "grid": css(
+                            grid_template_areas='"val minus plus"',
+                            grid_template_columns="auto 44px 44px",
+                            column_gap="8px",
+                        ),
+                        "custom_fields": {
+                            "val": css(font_size="18px", font_weight="700", margin_right="4px", white_space="nowrap")
+                        },
+                    },
+                }
+            }
+        },
+    }
+
+
+CHEVRON = '<ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>'
+
+
 # ----- Overzicht -----------------------------------------------------------
 
 NEXT_VARIABLES = js(
@@ -358,7 +415,7 @@ next_card = {
     "template": "glp1_kaart",
     "entity": "sensor.@P_volgende_injectie",
     "icon": "mdi:needle",
-    "triggers_update": ["sensor.@P_laatste_injectie", "sensor.@P_volgende_injectie"],
+    "triggers_update": ["sensor.@P_laatste_injectie", "sensor.@P_volgende_injectie", "sensor.@P_kliks"],
     "variables": {"v": NEXT_VARIABLES},
     "name": js(
         """
@@ -377,7 +434,8 @@ return `Over ${v.days} dagen`;
         """
 const v = variables.v;
 if (!v.due) return 'Registreer je eerste injectie';
-return `Injectie ${v.n}, ${dag(v.due)} om ${tijd(v.due)}${v.site ? ' · ' + v.site : ''}`;
+const kliks = ok('sensor.@P_kliks') ? ` · ${st('sensor.@P_kliks')} kliks` : '';
+return `Injectie ${v.n}, ${dag(v.due)} om ${tijd(v.due)}${v.site ? ' · ' + v.site : ''}${kliks}`;
 """
     ),
     "custom_fields": {
@@ -399,7 +457,7 @@ return `<div style="position:relative;height:10px;border-radius:5px;background:c
 """
         ),
         "knop": log_button(),
-        "wijzig": pil("mdi:calendar-edit", "Datum", more_info("datetime.@P_volgende_injectie")),
+        "wijzig": pil("mdi:calendar-plus", "Andere datum", press("injectie_toevoegen")),
     },
     "styles": {
         "grid": css(
@@ -562,7 +620,7 @@ return d === null ? '—' : `${dosis(d)}<span style="font-size:17px;font-weight:
 """
         ),
         **stepper("number.@P_volgende_dosis", 0.5, 0, 50),
-        "datum": pil("mdi:calendar-edit", "Datum en tijd", more_info("datetime.@P_volgende_injectie")),
+        "datum": pil("mdi:calendar-edit", "Verzetten", more_info("datetime.@P_volgende_injectie")),
     },
     "styles": {
         "grid": css(
@@ -674,7 +732,7 @@ const list = at('sensor.@P_aantal_injecties', 'injections') || [];
 const name = states['sensor.@P_laatste_injectie']?.attributes?.friendly_name?.split(' ')[0] || 'Injectie';
 if (!list.length) return `<div style="${sub};font-size:13px">Nog geen injecties</div>`;
 let month = '', out = '';
-for (const i of list.slice(0, LIMIT)) {
+for (const i of list) {
   const m = new Date(i.t).toLocaleDateString('nl-NL', {month: 'long', year: 'numeric'}).toUpperCase();
   if (m !== month) {
     month = m;
@@ -691,7 +749,134 @@ return out;
 """
 
 
-def history_card(limit: int, scroll: bool) -> dict:
+RECENT_ROWS = 6
+
+history_list = {
+    "type": "custom:button-card",
+    "show_icon": False,
+    "show_name": False,
+    "show_state": False,
+    "show_label": False,
+    "tap_action": {"action": "none"},
+    "hold_action": {"action": "none"},
+    "triggers_update": ["sensor.@P_aantal_injecties"],
+    "custom_fields": {"lijst": js(HISTORY_JS)},
+    "styles": {
+        "card": css(padding="12px 16px", box_shadow="none", background="none", border="none"),
+        "grid": css(grid_template_areas='"lijst"', grid_template_columns="1fr"),
+        "custom_fields": {"lijst": css(justify_self="stretch", max_height="480px", overflow_y="auto")},
+    },
+}
+
+
+INJECTIE_TEMPLATE = {
+    "template": "glp1_rij",
+    "triggers_update": ["sensor.@P_aantal_injecties"],
+    "icon": "mdi:needle",
+    "hidden": js("return !(at('sensor.@P_aantal_injecties', 'injections') || [])[variables.rij];"),
+    "name": js(
+        """
+const i = (at('sensor.@P_aantal_injecties', 'injections') || [])[variables.rij];
+return i ? `Injectie ${i.n} ${pil(i.dose)}` : '';
+"""
+    ),
+    "label": js(
+        """
+const i = (at('sensor.@P_aantal_injecties', 'injections') || [])[variables.rij];
+return i ? [i.site, i.pain ? `pijn ${i.pain}/10` : '', i.notes].filter(Boolean).join(' · ') || 'Geen prikplek' : '';
+"""
+    ),
+    # The options of the select are in the same order as the injection list.
+    "tap_action": {
+        "action": "perform-action",
+        "perform_action": "select.select_option",
+        "target": {"entity_id": "select.@P_injectie_bewerken"},
+        "data": {"option": js("return at('select.@P_injectie_bewerken', 'options')?.[variables.rij];")},
+    },
+    "custom_fields": {
+        "right": js(
+            """
+const i = (at('sensor.@P_aantal_injecties', 'injections') || [])[variables.rij];
+if (!i) return '';
+return `<div style="font-size:12.5px;${sub};text-align:right;white-space:nowrap">${dag(i.t)}<br>${tijd(i.t)}</div>
+<ha-icon icon="mdi:pencil-outline" style="${ICON};color:var(--primary-color)"></ha-icon>`;
+"""
+        )
+    },
+}
+
+DRAFT_OPEN = {"condition": "state", "entity": "datetime.@P_bewerken_tijdstip", "state_not": ["unavailable", "unknown"]}
+DRAFT_CLOSED = {"condition": "state", "entity": "datetime.@P_bewerken_tijdstip", "state": ["unavailable", "unknown"]}
+
+history_recent = {
+    "type": "conditional",
+    "conditions": [DRAFT_CLOSED],
+    "card": {
+        "type": "custom:stack-in-card",
+        "mode": "vertical",
+        "cards": [
+            {
+                "type": "heading",
+                "heading": "Laatste injecties",
+                "heading_style": "subtitle",
+                "icon": "mdi:format-list-bulleted",
+            },
+            {
+                "type": "custom:button-card",
+                "template": "glp1_rij",
+                "icon": "mdi:plus",
+                "name": "Injectie toevoegen",
+                "label": "Met een datum en tijd die je zelf kiest",
+                "tap_action": press("injectie_toevoegen"),
+                "custom_fields": {"right": CHEVRON},
+            },
+            *[
+                {"type": "custom:button-card", "template": "glp1_injectie", "variables": {"rij": row}}
+                for row in range(RECENT_ROWS)
+            ],
+            {
+                "type": "custom:button-card",
+                "template": "glp1_rij",
+                "entity": "select.@P_injectie_bewerken",
+                "icon": "mdi:pencil-box-multiple-outline",
+                "name": "Oudere injectie bewerken",
+                "label": js("return `Kies uit alle ${st('sensor.@P_aantal_injecties') ?? 0} injecties`;"),
+                "tap_action": {"action": "more-info"},
+                "custom_fields": {"right": CHEVRON},
+            },
+        ],
+    },
+}
+
+# ----- injection editor ------------------------------------------------------
+
+
+def day_pill(icon: str, name: str, days_ago: int | None) -> dict:
+    """Moves the injection to a day, keeping its time; None is right now."""
+    keep_time = (
+        ""
+        if days_ago is None
+        else f"""
+if (ok('datetime.@P_bewerken_tijdstip')) {{
+  const t = new Date(st('datetime.@P_bewerken_tijdstip'));
+  d.setHours(t.getHours(), t.getMinutes());
+}}
+d.setDate(d.getDate() - {days_ago});"""
+    )
+    return pil(
+        icon,
+        name,
+        {
+            "action": "perform-action",
+            "perform_action": "datetime.set_value",
+            "target": {"entity_id": "datetime.@P_bewerken_tijdstip"},
+            "data": {"datetime": js(f"const d = new Date(); d.setSeconds(0, 0);{keep_time}\nreturn d.toISOString();")},
+        },
+    )
+
+
+def button_row(areas: str, columns: str, padding: str, fields: dict[str, dict], **styles: list[dict]) -> dict:
+    """Buttons next to each other. In one button-card, because stack-in-card strips the style of its own cards."""
     return {
         "type": "custom:button-card",
         "show_icon": False,
@@ -700,21 +885,138 @@ def history_card(limit: int, scroll: bool) -> dict:
         "show_label": False,
         "tap_action": {"action": "none"},
         "hold_action": {"action": "none"},
-        "triggers_update": ["sensor.@P_aantal_injecties"],
-        "custom_fields": {"lijst": js(HISTORY_JS.replace("LIMIT", str(limit)))},
+        "custom_fields": fields,
         "styles": {
-            "card": css(padding="12px 16px", box_shadow="none" if scroll else "var(--ha-card-box-shadow, none)")
-            + ([{"background": "none"}, {"border": "none"}] if scroll else []),
-            "grid": css(grid_template_areas='"lijst"', grid_template_columns="1fr"),
-            "custom_fields": {
-                "lijst": css(justify_self="stretch")
-                + ([{"max-height": "480px"}, {"overflow-y": "auto"}] if scroll else [])
-            },
+            "card": css(padding=padding),
+            "grid": css(grid_template_areas=f'"{areas}"', grid_template_columns=columns, column_gap="8px"),
+            "custom_fields": styles,
         },
     }
 
 
-history_recent = history_card(6, False)
+editor_card = {
+    "type": "conditional",
+    "conditions": [DRAFT_OPEN],
+    "card": {
+        "type": "custom:stack-in-card",
+        "mode": "vertical",
+        "cards": [
+            {
+                "type": "custom:button-card",
+                "template": "glp1_rij",
+                "entity": "select.@P_injectie_bewerken",
+                "icon": "mdi:pencil",
+                "name": js(
+                    """
+const e = 'select.@P_injectie_bewerken';
+return ok(e) ? `Injectie ${st(e).split(' · ')[0]} bewerken` : 'Injectie toevoegen';
+"""
+                ),
+                "label": "Wordt pas bewaard als je op Opslaan tikt",
+                "tap_action": {"action": "none"},
+            },
+            {
+                "type": "custom:button-card",
+                "template": "glp1_rij",
+                "entity": "datetime.@P_bewerken_tijdstip",
+                "icon": "mdi:calendar-edit",
+                "name": "Datum en tijd",
+                "label": js(
+                    """
+const e = 'datetime.@P_bewerken_tijdstip';
+if (!ok(e)) return '';
+const t = new Date(st(e));
+const datum = t.toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+return `${datum} om ${tijd(t)}${t > new Date() ? ' · ligt in de toekomst' : ''}`;
+"""
+                ),
+                "tap_action": {"action": "more-info"},
+                "custom_fields": {"right": CHEVRON},
+            },
+            button_row(
+                "nu gisteren eergisteren",
+                "auto auto auto 1fr",
+                "0 14px 8px",
+                {
+                    "nu": day_pill("mdi:clock-outline", "Nu", None),
+                    "gisteren": day_pill("mdi:calendar-arrow-left", "Gisteren", 1),
+                    "eergisteren": day_pill("mdi:calendar-arrow-left", "Eergisteren", 2),
+                },
+            ),
+            value_row(
+                "number.@P_bewerken_dosis", "mdi:eyedropper", "Dosis", "Tik voor een exact getal", "mg", 0.5, 0, 100, 0
+            ),
+            {
+                "type": "custom:button-card",
+                "template": "glp1_rij",
+                "entity": "select.@P_bewerken_prikplek",
+                "icon": "mdi:human-handsdown",
+                "name": "Prikplek",
+                "label": js(
+                    "return ok('select.@P_bewerken_prikplek') ? st('select.@P_bewerken_prikplek') : 'Kies een plek';"
+                ),
+                "tap_action": {"action": "more-info"},
+                "custom_fields": {"right": CHEVRON},
+            },
+            value_row(
+                "number.@P_bewerken_pijn", "mdi:lightning-bolt-outline", "Pijn", "0 is geen pijn", "", 1, 0, 10, 0
+            ),
+            {
+                "type": "custom:button-card",
+                "template": "glp1_rij",
+                "entity": "text.@P_bewerken_notitie",
+                "icon": "mdi:note-text-outline",
+                "name": "Notitie",
+                "label": js(
+                    "return ok('text.@P_bewerken_notitie') ? st('text.@P_bewerken_notitie') : 'Tik om een notitie toe te voegen';"
+                ),
+                "tap_action": {"action": "more-info"},
+                "custom_fields": {"right": CHEVRON},
+            },
+            button_row(
+                "opslaan annuleren verwijderen",
+                "auto auto 1fr",
+                "8px 14px 14px",
+                {
+                    "opslaan": {
+                        "card": {
+                            "type": "custom:button-card",
+                            "template": "glp1_actie",
+                            "icon": "mdi:check",
+                            "name": "Opslaan",
+                            "tap_action": press("bewerken_opslaan"),
+                        }
+                    },
+                    "annuleren": pil("mdi:close", "Annuleren", press("bewerken_annuleren")),
+                    "verwijderen": {
+                        "card": {
+                            "type": "custom:button-card",
+                            "template": "glp1_rond",
+                            "entity": "button.@P_bewerken_verwijderen",
+                            "icon": "mdi:delete-outline",
+                            "tap_action": {
+                                **press("bewerken_verwijderen"),
+                                "confirmation": {"text": "Deze injectie verwijderen?"},
+                            },
+                            "styles": {
+                                "icon": css(color="var(--error-color, #e45649)"),
+                                # A card inside a custom field ignores ``hidden``.
+                                "card": css(
+                                    display=js(
+                                        "return st('button.@P_bewerken_verwijderen') === 'unavailable' ? 'none' : 'flex';"
+                                    )
+                                ),
+                            },
+                        }
+                    },
+                },
+                annuleren=css(align_self="center"),
+                verwijderen=css(justify_self="end"),
+            ),
+        ],
+    },
+}
+
 history_all = {
     "type": "custom:expander-card",
     "expanded": False,
@@ -733,7 +1035,7 @@ history_all = {
         "styles": {"card": [{"background": "none"}, {"box-shadow": "none"}, {"border": "none"}]},
     },
     "cards": [
-        history_card(1000, True),
+        history_list,
         {
             "type": "custom:button-card",
             "template": "glp1_rij",
@@ -755,6 +1057,105 @@ return ok(l) ? `Injectie ${at(l, 'number')}: ${dosis(at(l, 'dose_mg'))} mg op ${
                 "card": [{"background": "none"}, {"box-shadow": "none"}, {"border": "none"}],
                 "img_cell": [{"background": "color-mix(in srgb, var(--error-color, #e45649) 15%, transparent)"}],
                 "icon": [{"color": "var(--error-color, #e45649)"}],
+            },
+        },
+    ],
+}
+
+# ----- klikscalculator -------------------------------------------------------
+
+clicks_card = {
+    "type": "custom:stack-in-card",
+    "mode": "vertical",
+    "cards": [
+        {
+            "type": "custom:button-card",
+            "template": "glp1_kaart",
+            "entity": "sensor.@P_kliks",
+            "icon": "mdi:calculator-variant",
+            "triggers_update": ["number.@P_volgende_dosis"],
+            "name": js("const d = num('number.@P_volgende_dosis'); return d ? `Kliks voor ${dosis(d)} mg` : 'Kliks';"),
+            "label": js(
+                """
+const e = 'sensor.@P_kliks';
+if (!ok(e)) return 'Vul in hoeveel medicatie en water er in je flacon zit';
+const exact = at(e, 'clicks_exact'), kliks = num(e);
+const parts = [`${nl(at(e, 'volume_ml'), 3)} ml bij ${nl(at(e, 'concentration'), 2)} mg/ml`];
+if (exact !== kliks) parts.push(`precies ${dosis(exact)} kliks, afgerond geeft dat ${dosis(at(e, 'actual_mg'))} mg`);
+return parts.join('<br>');
+"""
+            ),
+            "custom_fields": {
+                "val": js(
+                    """
+const v = num('sensor.@P_kliks');
+return v === null ? '—' : `${v}<span style="font-size:15px;font-weight:600;margin-left:4px">kliks</span>`;
+"""
+                )
+            },
+            "styles": {
+                "grid": css(
+                    grid_template_areas='"i n val" "i l val"',
+                    grid_template_columns="44px 1fr auto",
+                    column_gap="12px",
+                ),
+                "custom_fields": {
+                    "val": css(align_self="center", font_size="34px", font_weight="700", line_height="1")
+                },
+            },
+        },
+        value_row(
+            "number.@P_flacon_mg",
+            "mdi:bottle-tonic-plus",
+            "Medicatie in de flacon",
+            "Staat op het etiket",
+            "mg",
+            5,
+            0,
+            1000,
+            0,
+        ),
+        value_row(
+            "number.@P_flacon_water",
+            "mdi:water",
+            "Water toegevoegd",
+            "Hoeveel BAC-water erbij ging",
+            "ml",
+            0.1,
+            0,
+            100,
+            2,
+        ),
+        {
+            "type": "custom:button-card",
+            "entity": "sensor.@P_kliks",
+            "show_icon": False,
+            "show_name": False,
+            "show_state": False,
+            "show_label": False,
+            "tap_action": {"action": "none"},
+            "hold_action": {"action": "none"},
+            "triggers_update": ["number.@P_eenheden_per_klik"],
+            "custom_fields": {
+                "tabel": js(
+                    """
+const table = at('sensor.@P_kliks', 'table') || [];
+const now = at('sensor.@P_kliks', 'dose_mg');
+const units = num('number.@P_eenheden_per_klik') ?? 1;
+const cells = table.map((r) => {
+  const on = r.dose_mg === now;
+  return `<div style="padding:7px 4px;border-radius:12px;text-align:center;background:${on ? 'var(--primary-color)' : 'color-mix(in srgb, var(--primary-text-color) 6%, transparent)'};color:${on ? '#fff' : 'var(--primary-text-color)'}">
+<div style="font-size:11.5px;opacity:.75">${dosis(r.dose_mg)} mg</div><div style="font-size:16px;font-weight:700">${r.clicks}</div></div>`;
+}).join('');
+return `${cells ? `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px">${cells}</div>` : ''}
+<div style="font-size:12px;line-height:1.45;${sub};text-align:left;white-space:normal">1 klik = ${dosis(units)} ${units === 1 ? 'eenheid' : 'eenheden'} = ${(units / 100).toLocaleString('nl-NL', {maximumFractionDigits: 3})} ml op een U-100-pen. Lees het getal in het venster van de pen af, dat is zekerder dan kliks tellen. Pas bij elke nieuwe flacon beide waarden aan.</div>`;
+"""
+                )
+            },
+            "styles": {
+                "card": css(padding="6px 14px 14px"),
+                "grid": css(grid_template_areas='"tabel"', grid_template_columns="1fr"),
+                "custom_fields": {"tabel": css(justify_self="stretch")},
             },
         },
     ],
@@ -1317,52 +1718,6 @@ side_effects_card = {
 # ----- Instellingen -----------------------------------------------------------
 
 
-def value_row(
-    entity: str, icon: str, name: str, label: str, unit: str, step: float, minimum: float, maximum: float, decimals: int
-) -> dict:
-    """A setting with -/+ buttons. ``decimals`` 0 shows the value without trailing zeros."""
-    shown = "dosis(v)" if decimals == 0 else f"nl(v, {decimals})"
-    return {
-        "type": "custom:button-card",
-        "template": "glp1_rij",
-        "entity": entity,
-        "icon": icon,
-        "name": name,
-        "label": label,
-        "tap_action": {"action": "more-info"},
-        "custom_fields": {
-            "right": {
-                "card": {
-                    "type": "custom:button-card",
-                    "entity": entity,
-                    "show_icon": False,
-                    "show_name": False,
-                    "show_state": False,
-                    "custom_fields": {
-                        "val": js(
-                            f"const v = num('{entity}'); return v === null ? '—' : `${{{shown}}}<span style=\"font-size:12px;font-weight:500;${{sub}}\"> {unit}</span>`;"
-                        ),
-                        **stepper(entity, step, minimum, maximum),
-                    },
-                    "styles": {
-                        "card": css(padding="0", background="none", box_shadow="none", border="none"),
-                        "grid": css(
-                            grid_template_areas='"val minus plus"',
-                            grid_template_columns="auto 44px 44px",
-                            column_gap="8px",
-                        ),
-                        "custom_fields": {
-                            "val": css(font_size="18px", font_weight="700", margin_right="4px", white_space="nowrap")
-                        },
-                    },
-                }
-            }
-        },
-    }
-
-
-CHEVRON = '<ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>'
-
 food_card = {
     "type": "custom:stack-in-card",
     "mode": "vertical",
@@ -1490,8 +1845,12 @@ return `<div style="width:46px;height:28px;border-radius:14px;position:relative;
                     "Alle injecties samen geven het geschatte niveau. Voor retatrutide is de curve afgeleid van je "
                     "Shotsy-export, zodat de getallen vrijwel gelijk zijn. Het is een schatting, geen bloedwaarde.\n\n"
                     "**Planning.** De volgende injectie komt het aantal dagen na de vorige, of op de vaste weekdag als "
-                    "die is ingesteld. Met *Datum en tijd* zet je hem eenmalig anders. Na een registratie gaat de "
+                    "die is ingesteld. Met *Verzetten* zet je hem eenmalig anders. Na een registratie gaat de "
                     "planning weer vanzelf.\n\n"
+                    "**Achteraf invullen of aanpassen.** *Andere datum* en *Injectie toevoegen* registreren een injectie "
+                    "op een eerder moment. Tik op een injectie in de lijst om hem te bewerken of te verwijderen.\n\n"
+                    "**Kliks.** Medicatie gedeeld door water geeft de sterkte in mg/ml. De dosis gedeeld door de sterkte "
+                    "is het aantal ml, en op een U-100-pen is 1 eenheid 0,01 ml.\n\n"
                     "**Prikplek.** Standaard de plek die het langst niet is gebruikt.\n\n"
                     "**Gewicht.** Elke nieuwe waarde van je gewichtsensor wordt bewaard, ook als Home Assistant "
                     "de geschiedenis al heeft opgeruimd.\n\n"
@@ -1510,9 +1869,13 @@ def build(prefix: str, health_prefix: str | None = None) -> dict:
         {
             "title": "Overzicht",
             "icon": "mdi:clipboard-text-outline",
-            "cards": [next_card, level_card, level_chart, summary_card],
+            "cards": [next_card, editor_card, level_card, level_chart, summary_card],
         },
-        {"title": "Injecties", "icon": "mdi:needle", "cards": [plan_card, site_card, history_recent, history_all]},
+        {
+            "title": "Injecties",
+            "icon": "mdi:needle",
+            "cards": [plan_card, clicks_card, site_card, editor_card, history_recent, history_all],
+        },
         {
             "title": "Resultaten",
             "icon": "mdi:chart-bar",
@@ -1530,6 +1893,7 @@ def build(prefix: str, health_prefix: str | None = None) -> dict:
         "title": "Medicatie",
         "button_card_templates": {
             **TEMPLATES,
+            "glp1_injectie": INJECTIE_TEMPLATE,
             "glp1_dag": DAY_TEMPLATE,
             "glp1_plek": PLEK_TEMPLATE,
             "glp1_bijwerking": BIJWERKING_TEMPLATE,

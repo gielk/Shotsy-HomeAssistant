@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -153,6 +154,134 @@ async def test_log_and_delete_injection(hass: HomeAssistant, entry, sample_csv, 
         DOMAIN, "delete_injection", {"injection_id": response["injection_id"]}, blocking=True
     )
     assert hass.states.get("sensor.retatrutide_aantal_injecties").state == "3"
+
+
+async def _press(hass: HomeAssistant, key: str) -> None:
+    await hass.services.async_call("button", "press", {"entity_id": f"button.retatrutide_{key}"}, blocking=True)
+
+
+async def _set(hass: HomeAssistant, domain: str, key: str, field: str, value) -> None:
+    service = "select_option" if domain == "select" else "set_value"
+    await hass.services.async_call(
+        domain, service, {"entity_id": f"{domain}.retatrutide_{key}", field: value}, blocking=True
+    )
+
+
+def _injections(hass: HomeAssistant) -> list[dict]:
+    return hass.states.get("sensor.retatrutide_aantal_injecties").attributes["injections"]
+
+
+async def test_add_injection_with_other_date(hass: HomeAssistant, entry, sample_csv) -> None:
+    await _import(hass, sample_csv)
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+
+    await _press(hass, "injectie_toevoegen")
+    # Starts as now, with the planned dose and site.
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "2025-01-14T11:00:00+00:00"
+    assert hass.states.get("number.retatrutide_bewerken_dosis").state == "0.5"
+    assert hass.states.get("select.retatrutide_bewerken_prikplek").state == "Buik - Midden Boven"
+    assert hass.states.get("select.retatrutide_injectie_bewerken").state == "unknown"
+    assert hass.states.get("button.retatrutide_bewerken_verwijderen").state == "unavailable"
+
+    await _set(hass, "datetime", "bewerken_tijdstip", "datetime", "2025-01-15 21:30:00")
+    with pytest.raises(ServiceValidationError):
+        await _press(hass, "bewerken_opslaan")
+    await _set(hass, "datetime", "bewerken_tijdstip", "datetime", "2025-01-13 23:30:00")
+    await _set(hass, "number", "bewerken_dosis", "value", 5)
+    # Nothing is logged before it is saved.
+    assert len(_injections(hass)) == 3
+    await _press(hass, "bewerken_opslaan")
+
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+    last = hass.states.get("sensor.retatrutide_laatste_injectie")
+    assert last.state == "2025-01-13T22:30:00+00:00"
+    assert last.attributes["dose_mg"] == 5
+    # The next one is a week after the injection, not after logging it.
+    assert hass.states.get("sensor.retatrutide_volgende_injectie").state == "2025-01-20T22:30:00+00:00"
+
+
+async def test_forgotten_injection_keeps_schedule(hass: HomeAssistant, entry, sample_csv) -> None:
+    await _import(hass, sample_csv)
+    await _set(hass, "datetime", "volgende_injectie", "datetime", "2025-01-22 10:00:00")
+    await _set(hass, "number", "volgende_dosis", "value", 3)
+    await _press(hass, "injectie_toevoegen")
+    await _set(hass, "datetime", "bewerken_tijdstip", "datetime", "2025-01-02 10:00:00")
+    await _press(hass, "bewerken_opslaan")
+    assert len(_injections(hass)) == 4
+    assert hass.states.get("sensor.retatrutide_volgende_injectie").state == "2025-01-22T09:00:00+00:00"
+    assert hass.states.get("number.retatrutide_volgende_dosis").state == "3.0"
+
+
+async def test_edit_injection(hass: HomeAssistant, entry, sample_csv) -> None:
+    await _import(hass, sample_csv)
+    before = _injections(hass)
+    options = hass.states.get("select.retatrutide_injectie_bewerken").attributes["options"]
+    # Same order as the injection list, which the dashboard relies on.
+    assert [o.split(" · ")[0] for o in options] == [str(i["n"]) for i in before]
+
+    await _set(hass, "select", "injectie_bewerken", "option", options[1])
+    assert hass.states.get("select.retatrutide_injectie_bewerken").state == options[1]
+    assert float(hass.states.get("number.retatrutide_bewerken_dosis").state) == before[1]["dose"]
+    await _set(hass, "number", "bewerken_dosis", "value", 7)
+    await _set(hass, "number", "bewerken_pijn", "value", 4)
+    await _set(hass, "text", "bewerken_notitie", "value", " andere pen ")
+    await _set(hass, "select", "bewerken_prikplek", "option", "Buik - Links Onder")
+    await _press(hass, "bewerken_annuleren")
+    assert _injections(hass) == before
+
+    await _set(hass, "select", "injectie_bewerken", "option", options[1])
+    await _set(hass, "number", "bewerken_dosis", "value", 7)
+    await _set(hass, "number", "bewerken_pijn", "value", 4)
+    await _set(hass, "text", "bewerken_notitie", "value", " andere pen ")
+    await _set(hass, "select", "bewerken_prikplek", "option", "Buik - Links Onder")
+    await _press(hass, "bewerken_opslaan")
+    after = _injections(hass)
+    assert after[1] == {**before[1], "dose": 7, "pain": 4, "notes": "andere pen", "site": "Buik - Links Onder"}
+    assert [after[0], after[2]] == [before[0], before[2]]
+
+    # The newest one, moved to before the others.
+    await _set(hass, "select", "injectie_bewerken", "option", options[0])
+    await _set(hass, "datetime", "bewerken_tijdstip", "datetime", "2024-12-01 09:00:00")
+    await _press(hass, "bewerken_opslaan")
+    assert _injections(hass)[2]["id"] == before[0]["id"]
+
+    options = hass.states.get("select.retatrutide_injectie_bewerken").attributes["options"]
+    await _set(hass, "select", "injectie_bewerken", "option", options[2])
+    await _press(hass, "bewerken_verwijderen")
+    assert before[0]["id"] not in [i["id"] for i in _injections(hass)]
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+
+
+async def test_draft_closes_when_injection_is_deleted(hass: HomeAssistant, entry, sample_csv) -> None:
+    await _import(hass, sample_csv)
+    options = hass.states.get("select.retatrutide_injectie_bewerken").attributes["options"]
+    await _set(hass, "select", "injectie_bewerken", "option", options[0])
+    await hass.services.async_call(DOMAIN, "delete_injection", {"injection_id": "last"}, blocking=True)
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+
+
+async def test_click_calculator(hass: HomeAssistant, entry) -> None:
+    await _set(hass, "number", "volgende_dosis", "value", 5)
+    # No guess before the vial is known.
+    assert hass.states.get("sensor.retatrutide_kliks").state == "unknown"
+    await _set(hass, "number", "flacon_mg", "value", 30)
+    assert hass.states.get("sensor.retatrutide_kliks").state == "unknown"
+    await _set(hass, "number", "flacon_water", "value", 1.5)
+    clicks = hass.states.get("sensor.retatrutide_kliks")
+    assert clicks.state == "25"
+    assert clicks.attributes["concentration"] == 20
+
+    await _set(hass, "number", "flacon_mg", "value", 40)
+    clicks = hass.states.get("sensor.retatrutide_kliks")
+    assert clicks.state == "19"
+    assert clicks.attributes["actual_mg"] == 5.07
+    assert clicks.attributes["table"][4]["clicks"] == 19
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.retatrutide_kliks").state == "19"
+    await _set(hass, "number", "flacon_water", "value", 0)
+    assert hass.states.get("sensor.retatrutide_kliks").state == "unknown"
 
 
 async def test_agenda_day(hass: HomeAssistant, entry, sample_csv) -> None:

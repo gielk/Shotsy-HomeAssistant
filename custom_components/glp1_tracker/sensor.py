@@ -166,6 +166,11 @@ SENSORS: tuple[GLP1SensorDescription, ...] = (
             "month": d["month"],
         },
     ),
+    GLP1SensorDescription(
+        key="kliks",
+        value_fn=lambda d: (d["pen"] or {}).get("clicks"),
+        attrs_fn=lambda d: d["pen"] or {},
+    ),
 )
 
 
@@ -181,7 +186,7 @@ async def async_setup_entry(
 class GLP1Sensor(GLP1Entity, SensorEntity):
     entity_description: GLP1SensorDescription
     # Large attributes for the charts; kept out of the recorder database.
-    _unrecorded_attributes = frozenset({"series", "planned", "daily", "injections", "history", "month"})
+    _unrecorded_attributes = frozenset({"series", "planned", "daily", "injections", "history", "month", "table"})
 
     def __init__(self, tracker: GLP1Tracker, description: GLP1SensorDescription) -> None:
         super().__init__(tracker, description.key, "sensor")

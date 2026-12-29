@@ -135,6 +135,10 @@
       },
       "dagoverzicht": {
         "name": "Day overview"
+      },
+      "kliks": {
+        "name": "Clicks",
+        "unit_of_measurement": "clicks"
       }
     },
     "number": {
@@ -158,6 +162,21 @@
       },
       "bijwerking": {
         "name": "{name}"
+      },
+      "flacon_mg": {
+        "name": "Vial medication"
+      },
+      "flacon_water": {
+        "name": "Vial water"
+      },
+      "eenheden_per_klik": {
+        "name": "Units per click"
+      },
+      "bewerken_dosis": {
+        "name": "Edit: dose"
+      },
+      "bewerken_pijn": {
+        "name": "Edit: pain"
       }
     },
     "select": {
@@ -172,11 +191,20 @@
           "6m": "6 months",
           "all": "All time"
         }
+      },
+      "injectie_bewerken": {
+        "name": "Edit injection"
+      },
+      "bewerken_prikplek": {
+        "name": "Edit: site"
       }
     },
     "datetime": {
       "volgende_injectie": {
         "name": "Next injection"
+      },
+      "bewerken_tijdstip": {
+        "name": "Edit: date and time"
       }
     },
     "date": {
@@ -187,11 +215,26 @@
     "text": {
       "dagnotitie": {
         "name": "Day note"
+      },
+      "bewerken_notitie": {
+        "name": "Edit: note"
       }
     },
     "button": {
       "injectie_registreren": {
         "name": "Log injection"
+      },
+      "injectie_toevoegen": {
+        "name": "Add injection"
+      },
+      "bewerken_opslaan": {
+        "name": "Edit: save"
+      },
+      "bewerken_annuleren": {
+        "name": "Edit: cancel"
+      },
+      "bewerken_verwijderen": {
+        "name": "Edit: delete"
       }
     },
     "calendar": {
@@ -224,6 +267,9 @@
     },
     "csv_empty": {
       "message": "No injections or weights found in the CSV."
+    },
+    "time_in_future": {
+      "message": "This time is in the future. Pick a moment in the past."
     }
   },
   "services": {

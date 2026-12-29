@@ -70,6 +70,8 @@ button_card_templates:
       - grid-template-areas: '"i n"'
       - grid-template-columns: auto auto
       - column-gap: 6px
+      img_cell:
+      - width: 18px
       icon:
       - width: 18px
       - color: var(--primary-color)
@@ -94,6 +96,8 @@ button_card_templates:
       - grid-template-areas: '"i n"'
       - grid-template-columns: auto auto
       - column-gap: 8px
+      img_cell:
+      - width: 20px
       icon:
       - width: 20px
       - color: '#fff'
@@ -168,6 +172,55 @@ button_card_templates:
         - align-self: center
         - display: flex
         - gap: 8px
+  glp1_injectie:
+    template: glp1_rij
+    triggers_update:
+    - sensor.retatrutide_aantal_injecties
+    icon: mdi:needle
+    hidden: |-
+      [[[
+      const at = (e, a) => states[e]?.attributes?.[a];
+      return !(at('sensor.retatrutide_aantal_injecties', 'injections') || [])[variables.rij];
+      ]]]
+    name: |-
+      [[[
+      const at = (e, a) => states[e]?.attributes?.[a];
+      const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+      const kleur = (d) => ['#F9A8D4', '#F472B6', '#EC4899', '#DB2777', '#C026D3', '#A21CAF', '#7E22CE', '#6B21A8', '#4C1D95'][Math.max(0, Math.min(8, Math.round(Number(d)) - 1))];
+      const pil = (d) => `<span style="display:inline-flex;align-items:center;padding:1px 9px;border-radius:10px;background:${kleur(d)};color:#fff;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap">${dosis(d)} mg</span>`;
+      const i = (at('sensor.retatrutide_aantal_injecties', 'injections') || [])[variables.rij];
+      return i ? `Injectie ${i.n} ${pil(i.dose)}` : '';
+      ]]]
+    label: |-
+      [[[
+      const at = (e, a) => states[e]?.attributes?.[a];
+      const i = (at('sensor.retatrutide_aantal_injecties', 'injections') || [])[variables.rij];
+      return i ? [i.site, i.pain ? `pijn ${i.pain}/10` : '', i.notes].filter(Boolean).join(' · ') || 'Geen prikplek' : '';
+      ]]]
+    tap_action:
+      action: perform-action
+      perform_action: select.select_option
+      target:
+        entity_id: select.retatrutide_injectie_bewerken
+      data:
+        option: |-
+          [[[
+          const at = (e, a) => states[e]?.attributes?.[a];
+          return at('select.retatrutide_injectie_bewerken', 'options')?.[variables.rij];
+          ]]]
+    custom_fields:
+      right: |-
+        [[[
+        const at = (e, a) => states[e]?.attributes?.[a];
+        const dag = (t) => new Date(t).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'});
+        const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+        const sub = 'color:var(--secondary-text-color)';
+        const ICON = '--mdc-icon-size:16px;width:16px;height:16px;margin:0;display:inline-flex;flex:none';
+        const i = (at('sensor.retatrutide_aantal_injecties', 'injections') || [])[variables.rij];
+        if (!i) return '';
+        return `<div style="font-size:12.5px;${sub};text-align:right;white-space:nowrap">${dag(i.t)}<br>${tijd(i.t)}</div>
+        <ha-icon icon="mdi:pencil-outline" style="${ICON};color:var(--primary-color)"></ha-icon>`;
+        ]]]
   glp1_dag:
     show_icon: false
     show_name: true
@@ -333,6 +386,7 @@ views:
           triggers_update:
           - sensor.retatrutide_laatste_injectie
           - sensor.retatrutide_volgende_injectie
+          - sensor.retatrutide_kliks
           variables:
             v: |-
               [[[
@@ -361,11 +415,14 @@ views:
             ]]]
           label: |-
             [[[
+            const st = (e) => states[e]?.state;
+            const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
             const dag = (t) => new Date(t).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'});
             const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
             const v = variables.v;
             if (!v.due) return 'Registreer je eerste injectie';
-            return `Injectie ${v.n}, ${dag(v.due)} om ${tijd(v.due)}${v.site ? ' · ' + v.site : ''}`;
+            const kliks = ok('sensor.retatrutide_kliks') ? ` · ${st('sensor.retatrutide_kliks')} kliks` : '';
+            return `Injectie ${v.n}, ${dag(v.due)} om ${tijd(v.due)}${v.site ? ' · ' + v.site : ''}${kliks}`;
             ]]]
           custom_fields:
             val: |-
@@ -409,11 +466,13 @@ views:
               card:
                 type: custom:button-card
                 template: glp1_pil
-                icon: mdi:calendar-edit
-                name: Datum
+                icon: mdi:calendar-plus
+                name: Andere datum
                 tap_action:
-                  action: more-info
-                  entity: datetime.retatrutide_volgende_injectie
+                  action: perform-action
+                  perform_action: button.press
+                  target:
+                    entity_id: button.retatrutide_injectie_toevoegen
           styles:
             grid:
             - grid-template-areas: '"i n val" "i l val" "bar bar bar" "knop knop wijzig"'
@@ -441,6 +500,362 @@ views:
               - margin-top: 14px
               - justify-self: end
               - align-self: center
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: datetime.retatrutide_bewerken_tijdstip
+            state_not:
+            - unavailable
+            - unknown
+          card:
+            type: custom:stack-in-card
+            mode: vertical
+            cards:
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_injectie_bewerken
+              icon: mdi:pencil
+              name: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const e = 'select.retatrutide_injectie_bewerken';
+                return ok(e) ? `Injectie ${st(e).split(' · ')[0]} bewerken` : 'Injectie toevoegen';
+                ]]]
+              label: Wordt pas bewaard als je op Opslaan tikt
+              tap_action:
+                action: none
+            - type: custom:button-card
+              template: glp1_rij
+              entity: datetime.retatrutide_bewerken_tijdstip
+              icon: mdi:calendar-edit
+              name: Datum en tijd
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+                const e = 'datetime.retatrutide_bewerken_tijdstip';
+                if (!ok(e)) return '';
+                const t = new Date(st(e));
+                const datum = t.toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+                return `${datum} om ${tijd(t)}${t > new Date() ? ' · ligt in de toekomst' : ''}`;
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              show_icon: false
+              show_name: false
+              show_state: false
+              show_label: false
+              tap_action:
+                action: none
+              hold_action:
+                action: none
+              custom_fields:
+                nu:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:clock-outline
+                    name: Nu
+                    tap_action:
+                      action: perform-action
+                      perform_action: datetime.set_value
+                      target:
+                        entity_id: datetime.retatrutide_bewerken_tijdstip
+                      data:
+                        datetime: |-
+                          [[[
+                          const d = new Date(); d.setSeconds(0, 0);
+                          return d.toISOString();
+                          ]]]
+                gisteren:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:calendar-arrow-left
+                    name: Gisteren
+                    tap_action:
+                      action: perform-action
+                      perform_action: datetime.set_value
+                      target:
+                        entity_id: datetime.retatrutide_bewerken_tijdstip
+                      data:
+                        datetime: |-
+                          [[[
+                          const st = (e) => states[e]?.state;
+                          const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                          const d = new Date(); d.setSeconds(0, 0);
+                          if (ok('datetime.retatrutide_bewerken_tijdstip')) {
+                            const t = new Date(st('datetime.retatrutide_bewerken_tijdstip'));
+                            d.setHours(t.getHours(), t.getMinutes());
+                          }
+                          d.setDate(d.getDate() - 1);
+                          return d.toISOString();
+                          ]]]
+                eergisteren:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:calendar-arrow-left
+                    name: Eergisteren
+                    tap_action:
+                      action: perform-action
+                      perform_action: datetime.set_value
+                      target:
+                        entity_id: datetime.retatrutide_bewerken_tijdstip
+                      data:
+                        datetime: |-
+                          [[[
+                          const st = (e) => states[e]?.state;
+                          const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                          const d = new Date(); d.setSeconds(0, 0);
+                          if (ok('datetime.retatrutide_bewerken_tijdstip')) {
+                            const t = new Date(st('datetime.retatrutide_bewerken_tijdstip'));
+                            d.setHours(t.getHours(), t.getMinutes());
+                          }
+                          d.setDate(d.getDate() - 2);
+                          return d.toISOString();
+                          ]]]
+              styles:
+                card:
+                - padding: 0 14px 8px
+                grid:
+                - grid-template-areas: '"nu gisteren eergisteren"'
+                - grid-template-columns: auto auto auto 1fr
+                - column-gap: 8px
+                custom_fields: {}
+            - type: custom:button-card
+              template: glp1_rij
+              entity: number.retatrutide_bewerken_dosis
+              icon: mdi:eyedropper
+              name: Dosis
+              label: Tik voor een exact getal
+              tap_action:
+                action: more-info
+              custom_fields:
+                right:
+                  card:
+                    type: custom:button-card
+                    entity: number.retatrutide_bewerken_dosis
+                    show_icon: false
+                    show_name: false
+                    show_state: false
+                    custom_fields:
+                      val: |-
+                        [[[
+                        const st = (e) => states[e]?.state;
+                        const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                        const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                        const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+                        const sub = 'color:var(--secondary-text-color)';
+                        const v = num('number.retatrutide_bewerken_dosis'); return v === null ? '—' : `${dosis(v)}<span style="font-size:12px;font-weight:500;${sub}"> mg</span>`;
+                        ]]]
+                      minus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:minus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_dosis
+                            data:
+                              value: '[[[ return Math.max(0, Math.round(((Number(states[''number.retatrutide_bewerken_dosis''].state) || 0) - 0.5) / 0.5) * 0.5); ]]]'
+                      plus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:plus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_dosis
+                            data:
+                              value: '[[[ return Math.min(100, Math.round(((Number(states[''number.retatrutide_bewerken_dosis''].state) || 0) + 0.5) / 0.5) * 0.5); ]]]'
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"val minus plus"'
+                      - grid-template-columns: auto 44px 44px
+                      - column-gap: 8px
+                      custom_fields:
+                        val:
+                        - font-size: 18px
+                        - font-weight: '700'
+                        - margin-right: 4px
+                        - white-space: nowrap
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_bewerken_prikplek
+              icon: mdi:human-handsdown
+              name: Prikplek
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                return ok('select.retatrutide_bewerken_prikplek') ? st('select.retatrutide_bewerken_prikplek') : 'Kies een plek';
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              template: glp1_rij
+              entity: number.retatrutide_bewerken_pijn
+              icon: mdi:lightning-bolt-outline
+              name: Pijn
+              label: 0 is geen pijn
+              tap_action:
+                action: more-info
+              custom_fields:
+                right:
+                  card:
+                    type: custom:button-card
+                    entity: number.retatrutide_bewerken_pijn
+                    show_icon: false
+                    show_name: false
+                    show_state: false
+                    custom_fields:
+                      val: |-
+                        [[[
+                        const st = (e) => states[e]?.state;
+                        const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                        const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                        const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+                        const sub = 'color:var(--secondary-text-color)';
+                        const v = num('number.retatrutide_bewerken_pijn'); return v === null ? '—' : `${dosis(v)}<span style="font-size:12px;font-weight:500;${sub}"> </span>`;
+                        ]]]
+                      minus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:minus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_pijn
+                            data:
+                              value: '[[[ return Math.max(0, Math.round(((Number(states[''number.retatrutide_bewerken_pijn''].state) || 0) - 1) / 1) * 1); ]]]'
+                      plus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:plus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_pijn
+                            data:
+                              value: '[[[ return Math.min(10, Math.round(((Number(states[''number.retatrutide_bewerken_pijn''].state) || 0) + 1) / 1) * 1); ]]]'
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"val minus plus"'
+                      - grid-template-columns: auto 44px 44px
+                      - column-gap: 8px
+                      custom_fields:
+                        val:
+                        - font-size: 18px
+                        - font-weight: '700'
+                        - margin-right: 4px
+                        - white-space: nowrap
+            - type: custom:button-card
+              template: glp1_rij
+              entity: text.retatrutide_bewerken_notitie
+              icon: mdi:note-text-outline
+              name: Notitie
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                return ok('text.retatrutide_bewerken_notitie') ? st('text.retatrutide_bewerken_notitie') : 'Tik om een notitie toe te voegen';
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              show_icon: false
+              show_name: false
+              show_state: false
+              show_label: false
+              tap_action:
+                action: none
+              hold_action:
+                action: none
+              custom_fields:
+                opslaan:
+                  card:
+                    type: custom:button-card
+                    template: glp1_actie
+                    icon: mdi:check
+                    name: Opslaan
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.retatrutide_bewerken_opslaan
+                annuleren:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:close
+                    name: Annuleren
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.retatrutide_bewerken_annuleren
+                verwijderen:
+                  card:
+                    type: custom:button-card
+                    template: glp1_rond
+                    entity: button.retatrutide_bewerken_verwijderen
+                    icon: mdi:delete-outline
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.retatrutide_bewerken_verwijderen
+                      confirmation:
+                        text: Deze injectie verwijderen?
+                    styles:
+                      icon:
+                      - color: 'var(--error-color, #e45649)'
+                      card:
+                      - display: |-
+                          [[[
+                          const st = (e) => states[e]?.state;
+                          return st('button.retatrutide_bewerken_verwijderen') === 'unavailable' ? 'none' : 'flex';
+                          ]]]
+              styles:
+                card:
+                - padding: 8px 14px 14px
+                grid:
+                - grid-template-areas: '"opslaan annuleren verwijderen"'
+                - grid-template-columns: auto auto 1fr
+                - column-gap: 8px
+                custom_fields:
+                  annuleren:
+                  - align-self: center
+                  verwijderen:
+                  - justify-self: end
         - type: custom:button-card
           template: glp1_kaart
           entity: sensor.retatrutide_medicatieniveau
@@ -645,7 +1060,7 @@ views:
                 type: custom:button-card
                 template: glp1_pil
                 icon: mdi:calendar-edit
-                name: Datum en tijd
+                name: Verzetten
                 tap_action:
                   action: more-info
                   entity: datetime.retatrutide_volgende_injectie
@@ -670,6 +1085,231 @@ views:
               - margin-top: 14px
               plus:
               - margin-top: 14px
+        - type: custom:stack-in-card
+          mode: vertical
+          cards:
+          - type: custom:button-card
+            template: glp1_kaart
+            entity: sensor.retatrutide_kliks
+            icon: mdi:calculator-variant
+            triggers_update:
+            - number.retatrutide_volgende_dosis
+            name: |-
+              [[[
+              const st = (e) => states[e]?.state;
+              const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+              const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+              const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+              const d = num('number.retatrutide_volgende_dosis'); return d ? `Kliks voor ${dosis(d)} mg` : 'Kliks';
+              ]]]
+            label: |-
+              [[[
+              const st = (e) => states[e]?.state;
+              const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+              const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+              const at = (e, a) => states[e]?.attributes?.[a];
+              const nl = (x, d = 1) => x === null || x === undefined || x === '' || Number.isNaN(Number(x)) ? '—' : Number(x).toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d});
+              const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+              const e = 'sensor.retatrutide_kliks';
+              if (!ok(e)) return 'Vul in hoeveel medicatie en water er in je flacon zit';
+              const exact = at(e, 'clicks_exact'), kliks = num(e);
+              const parts = [`${nl(at(e, 'volume_ml'), 3)} ml bij ${nl(at(e, 'concentration'), 2)} mg/ml`];
+              if (exact !== kliks) parts.push(`precies ${dosis(exact)} kliks, afgerond geeft dat ${dosis(at(e, 'actual_mg'))} mg`);
+              return parts.join('<br>');
+              ]]]
+            custom_fields:
+              val: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                const v = num('sensor.retatrutide_kliks');
+                return v === null ? '—' : `${v}<span style="font-size:15px;font-weight:600;margin-left:4px">kliks</span>`;
+                ]]]
+            styles:
+              grid:
+              - grid-template-areas: '"i n val" "i l val"'
+              - grid-template-columns: 44px 1fr auto
+              - column-gap: 12px
+              custom_fields:
+                val:
+                - align-self: center
+                - font-size: 34px
+                - font-weight: '700'
+                - line-height: '1'
+          - type: custom:button-card
+            template: glp1_rij
+            entity: number.retatrutide_flacon_mg
+            icon: mdi:bottle-tonic-plus
+            name: Medicatie in de flacon
+            label: Staat op het etiket
+            tap_action:
+              action: more-info
+            custom_fields:
+              right:
+                card:
+                  type: custom:button-card
+                  entity: number.retatrutide_flacon_mg
+                  show_icon: false
+                  show_name: false
+                  show_state: false
+                  custom_fields:
+                    val: |-
+                      [[[
+                      const st = (e) => states[e]?.state;
+                      const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                      const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                      const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+                      const sub = 'color:var(--secondary-text-color)';
+                      const v = num('number.retatrutide_flacon_mg'); return v === null ? '—' : `${dosis(v)}<span style="font-size:12px;font-weight:500;${sub}"> mg</span>`;
+                      ]]]
+                    minus:
+                      card:
+                        type: custom:button-card
+                        template: glp1_rond
+                        icon: mdi:minus
+                        tap_action:
+                          action: perform-action
+                          perform_action: number.set_value
+                          target:
+                            entity_id: number.retatrutide_flacon_mg
+                          data:
+                            value: '[[[ return Math.max(0, Math.round(((Number(states[''number.retatrutide_flacon_mg''].state) || 0) - 5) / 5) * 5); ]]]'
+                    plus:
+                      card:
+                        type: custom:button-card
+                        template: glp1_rond
+                        icon: mdi:plus
+                        tap_action:
+                          action: perform-action
+                          perform_action: number.set_value
+                          target:
+                            entity_id: number.retatrutide_flacon_mg
+                          data:
+                            value: '[[[ return Math.min(1000, Math.round(((Number(states[''number.retatrutide_flacon_mg''].state) || 0) + 5) / 5) * 5); ]]]'
+                  styles:
+                    card:
+                    - padding: '0'
+                    - background: none
+                    - box-shadow: none
+                    - border: none
+                    grid:
+                    - grid-template-areas: '"val minus plus"'
+                    - grid-template-columns: auto 44px 44px
+                    - column-gap: 8px
+                    custom_fields:
+                      val:
+                      - font-size: 18px
+                      - font-weight: '700'
+                      - margin-right: 4px
+                      - white-space: nowrap
+          - type: custom:button-card
+            template: glp1_rij
+            entity: number.retatrutide_flacon_water
+            icon: mdi:water
+            name: Water toegevoegd
+            label: Hoeveel BAC-water erbij ging
+            tap_action:
+              action: more-info
+            custom_fields:
+              right:
+                card:
+                  type: custom:button-card
+                  entity: number.retatrutide_flacon_water
+                  show_icon: false
+                  show_name: false
+                  show_state: false
+                  custom_fields:
+                    val: |-
+                      [[[
+                      const st = (e) => states[e]?.state;
+                      const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                      const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                      const nl = (x, d = 1) => x === null || x === undefined || x === '' || Number.isNaN(Number(x)) ? '—' : Number(x).toLocaleString('nl-NL', {minimumFractionDigits: d, maximumFractionDigits: d});
+                      const sub = 'color:var(--secondary-text-color)';
+                      const v = num('number.retatrutide_flacon_water'); return v === null ? '—' : `${nl(v, 2)}<span style="font-size:12px;font-weight:500;${sub}"> ml</span>`;
+                      ]]]
+                    minus:
+                      card:
+                        type: custom:button-card
+                        template: glp1_rond
+                        icon: mdi:minus
+                        tap_action:
+                          action: perform-action
+                          perform_action: number.set_value
+                          target:
+                            entity_id: number.retatrutide_flacon_water
+                          data:
+                            value: '[[[ return Math.max(0, Math.round(((Number(states[''number.retatrutide_flacon_water''].state) || 0) - 0.1) / 0.1) * 0.1); ]]]'
+                    plus:
+                      card:
+                        type: custom:button-card
+                        template: glp1_rond
+                        icon: mdi:plus
+                        tap_action:
+                          action: perform-action
+                          perform_action: number.set_value
+                          target:
+                            entity_id: number.retatrutide_flacon_water
+                          data:
+                            value: '[[[ return Math.min(100, Math.round(((Number(states[''number.retatrutide_flacon_water''].state) || 0) + 0.1) / 0.1) * 0.1); ]]]'
+                  styles:
+                    card:
+                    - padding: '0'
+                    - background: none
+                    - box-shadow: none
+                    - border: none
+                    grid:
+                    - grid-template-areas: '"val minus plus"'
+                    - grid-template-columns: auto 44px 44px
+                    - column-gap: 8px
+                    custom_fields:
+                      val:
+                      - font-size: 18px
+                      - font-weight: '700'
+                      - margin-right: 4px
+                      - white-space: nowrap
+          - type: custom:button-card
+            entity: sensor.retatrutide_kliks
+            show_icon: false
+            show_name: false
+            show_state: false
+            show_label: false
+            tap_action:
+              action: none
+            hold_action:
+              action: none
+            triggers_update:
+            - number.retatrutide_eenheden_per_klik
+            custom_fields:
+              tabel: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                const at = (e, a) => states[e]?.attributes?.[a];
+                const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+                const sub = 'color:var(--secondary-text-color)';
+                const table = at('sensor.retatrutide_kliks', 'table') || [];
+                const now = at('sensor.retatrutide_kliks', 'dose_mg');
+                const units = num('number.retatrutide_eenheden_per_klik') ?? 1;
+                const cells = table.map((r) => {
+                  const on = r.dose_mg === now;
+                  return `<div style="padding:7px 4px;border-radius:12px;text-align:center;background:${on ? 'var(--primary-color)' : 'color-mix(in srgb, var(--primary-text-color) 6%, transparent)'};color:${on ? '#fff' : 'var(--primary-text-color)'}">
+                <div style="font-size:11.5px;opacity:.75">${dosis(r.dose_mg)} mg</div><div style="font-size:16px;font-weight:700">${r.clicks}</div></div>`;
+                }).join('');
+                return `${cells ? `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px">${cells}</div>` : ''}
+                <div style="font-size:12px;line-height:1.45;${sub};text-align:left;white-space:normal">1 klik = ${dosis(units)} ${units === 1 ? 'eenheid' : 'eenheden'} = ${(units / 100).toLocaleString('nl-NL', {maximumFractionDigits: 3})} ml op een U-100-pen. Lees het getal in het venster van de pen af, dat is zekerder dan kliks tellen. Pas bij elke nieuwe flacon beide waarden aan.</div>`;
+                ]]]
+            styles:
+              card:
+              - padding: 6px 14px 14px
+              grid:
+              - grid-template-areas: '"tabel"'
+              - grid-template-columns: 1fr
+              custom_fields:
+                tabel:
+                - justify-self: stretch
         - type: custom:button-card
           template: glp1_kaart
           entity: select.retatrutide_volgende_prikplek
@@ -745,56 +1385,427 @@ views:
               anders:
               - justify-self: start
               - margin-top: 10px
-        - type: custom:button-card
-          show_icon: false
-          show_name: false
-          show_state: false
-          show_label: false
-          tap_action:
-            action: none
-          hold_action:
-            action: none
-          triggers_update:
-          - sensor.retatrutide_aantal_injecties
-          custom_fields:
-            lijst: |-
-              [[[
-              const at = (e, a) => states[e]?.attributes?.[a];
-              const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
-              const kleur = (d) => ['#F9A8D4', '#F472B6', '#EC4899', '#DB2777', '#C026D3', '#A21CAF', '#7E22CE', '#6B21A8', '#4C1D95'][Math.max(0, Math.min(8, Math.round(Number(d)) - 1))];
-              const pil = (d) => `<span style="display:inline-flex;align-items:center;padding:1px 9px;border-radius:10px;background:${kleur(d)};color:#fff;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap">${dosis(d)} mg</span>`;
-              const dag = (t) => new Date(t).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'});
-              const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
-              const sub = 'color:var(--secondary-text-color)';
-              const list = at('sensor.retatrutide_aantal_injecties', 'injections') || [];
-              const name = states['sensor.retatrutide_laatste_injectie']?.attributes?.friendly_name?.split(' ')[0] || 'Injectie';
-              if (!list.length) return `<div style="${sub};font-size:13px">Nog geen injecties</div>`;
-              let month = '', out = '';
-              for (const i of list.slice(0, 6)) {
-                const m = new Date(i.t).toLocaleDateString('nl-NL', {month: 'long', year: 'numeric'}).toUpperCase();
-                if (m !== month) {
-                  month = m;
-                  out += `<div style="font-size:12px;letter-spacing:.04em;${sub};margin:${out ? 14 : 0}px 0 6px">${m}</div>`;
-                }
-                const extra = [i.site, i.pain ? `pijn ${i.pain}/10` : '', i.notes].filter(Boolean).join(' · ');
-                out += `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--divider-color)">
-              <div style="text-align:left;min-width:0"><div style="font-size:11.5px;${sub}">Injectie ${i.n}</div>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:2px;font-size:14px;font-weight:600">${name} ${pil(i.dose)}</div>
-              <div style="font-size:12px;${sub};margin-top:2px;white-space:normal">${extra}</div></div>
-              <div style="font-size:12.5px;${sub};text-align:right;white-space:nowrap">${dag(i.t)}<br>${tijd(i.t)}</div></div>`;
-              }
-              return out;
-              ]]]
-          styles:
-            card:
-            - padding: 12px 16px
-            - box-shadow: var(--ha-card-box-shadow, none)
-            grid:
-            - grid-template-areas: '"lijst"'
-            - grid-template-columns: 1fr
-            custom_fields:
-              lijst:
-              - justify-self: stretch
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: datetime.retatrutide_bewerken_tijdstip
+            state_not:
+            - unavailable
+            - unknown
+          card:
+            type: custom:stack-in-card
+            mode: vertical
+            cards:
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_injectie_bewerken
+              icon: mdi:pencil
+              name: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const e = 'select.retatrutide_injectie_bewerken';
+                return ok(e) ? `Injectie ${st(e).split(' · ')[0]} bewerken` : 'Injectie toevoegen';
+                ]]]
+              label: Wordt pas bewaard als je op Opslaan tikt
+              tap_action:
+                action: none
+            - type: custom:button-card
+              template: glp1_rij
+              entity: datetime.retatrutide_bewerken_tijdstip
+              icon: mdi:calendar-edit
+              name: Datum en tijd
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+                const e = 'datetime.retatrutide_bewerken_tijdstip';
+                if (!ok(e)) return '';
+                const t = new Date(st(e));
+                const datum = t.toLocaleDateString('nl-NL', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+                return `${datum} om ${tijd(t)}${t > new Date() ? ' · ligt in de toekomst' : ''}`;
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              show_icon: false
+              show_name: false
+              show_state: false
+              show_label: false
+              tap_action:
+                action: none
+              hold_action:
+                action: none
+              custom_fields:
+                nu:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:clock-outline
+                    name: Nu
+                    tap_action:
+                      action: perform-action
+                      perform_action: datetime.set_value
+                      target:
+                        entity_id: datetime.retatrutide_bewerken_tijdstip
+                      data:
+                        datetime: |-
+                          [[[
+                          const d = new Date(); d.setSeconds(0, 0);
+                          return d.toISOString();
+                          ]]]
+                gisteren:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:calendar-arrow-left
+                    name: Gisteren
+                    tap_action:
+                      action: perform-action
+                      perform_action: datetime.set_value
+                      target:
+                        entity_id: datetime.retatrutide_bewerken_tijdstip
+                      data:
+                        datetime: |-
+                          [[[
+                          const st = (e) => states[e]?.state;
+                          const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                          const d = new Date(); d.setSeconds(0, 0);
+                          if (ok('datetime.retatrutide_bewerken_tijdstip')) {
+                            const t = new Date(st('datetime.retatrutide_bewerken_tijdstip'));
+                            d.setHours(t.getHours(), t.getMinutes());
+                          }
+                          d.setDate(d.getDate() - 1);
+                          return d.toISOString();
+                          ]]]
+                eergisteren:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:calendar-arrow-left
+                    name: Eergisteren
+                    tap_action:
+                      action: perform-action
+                      perform_action: datetime.set_value
+                      target:
+                        entity_id: datetime.retatrutide_bewerken_tijdstip
+                      data:
+                        datetime: |-
+                          [[[
+                          const st = (e) => states[e]?.state;
+                          const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                          const d = new Date(); d.setSeconds(0, 0);
+                          if (ok('datetime.retatrutide_bewerken_tijdstip')) {
+                            const t = new Date(st('datetime.retatrutide_bewerken_tijdstip'));
+                            d.setHours(t.getHours(), t.getMinutes());
+                          }
+                          d.setDate(d.getDate() - 2);
+                          return d.toISOString();
+                          ]]]
+              styles:
+                card:
+                - padding: 0 14px 8px
+                grid:
+                - grid-template-areas: '"nu gisteren eergisteren"'
+                - grid-template-columns: auto auto auto 1fr
+                - column-gap: 8px
+                custom_fields: {}
+            - type: custom:button-card
+              template: glp1_rij
+              entity: number.retatrutide_bewerken_dosis
+              icon: mdi:eyedropper
+              name: Dosis
+              label: Tik voor een exact getal
+              tap_action:
+                action: more-info
+              custom_fields:
+                right:
+                  card:
+                    type: custom:button-card
+                    entity: number.retatrutide_bewerken_dosis
+                    show_icon: false
+                    show_name: false
+                    show_state: false
+                    custom_fields:
+                      val: |-
+                        [[[
+                        const st = (e) => states[e]?.state;
+                        const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                        const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                        const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+                        const sub = 'color:var(--secondary-text-color)';
+                        const v = num('number.retatrutide_bewerken_dosis'); return v === null ? '—' : `${dosis(v)}<span style="font-size:12px;font-weight:500;${sub}"> mg</span>`;
+                        ]]]
+                      minus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:minus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_dosis
+                            data:
+                              value: '[[[ return Math.max(0, Math.round(((Number(states[''number.retatrutide_bewerken_dosis''].state) || 0) - 0.5) / 0.5) * 0.5); ]]]'
+                      plus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:plus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_dosis
+                            data:
+                              value: '[[[ return Math.min(100, Math.round(((Number(states[''number.retatrutide_bewerken_dosis''].state) || 0) + 0.5) / 0.5) * 0.5); ]]]'
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"val minus plus"'
+                      - grid-template-columns: auto 44px 44px
+                      - column-gap: 8px
+                      custom_fields:
+                        val:
+                        - font-size: 18px
+                        - font-weight: '700'
+                        - margin-right: 4px
+                        - white-space: nowrap
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_bewerken_prikplek
+              icon: mdi:human-handsdown
+              name: Prikplek
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                return ok('select.retatrutide_bewerken_prikplek') ? st('select.retatrutide_bewerken_prikplek') : 'Kies een plek';
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              template: glp1_rij
+              entity: number.retatrutide_bewerken_pijn
+              icon: mdi:lightning-bolt-outline
+              name: Pijn
+              label: 0 is geen pijn
+              tap_action:
+                action: more-info
+              custom_fields:
+                right:
+                  card:
+                    type: custom:button-card
+                    entity: number.retatrutide_bewerken_pijn
+                    show_icon: false
+                    show_name: false
+                    show_state: false
+                    custom_fields:
+                      val: |-
+                        [[[
+                        const st = (e) => states[e]?.state;
+                        const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                        const num = (e) => { const v = Number(st(e)); return ok(e) && Number.isFinite(v) ? v : null; };
+                        const dosis = (x) => Number(x).toLocaleString('nl-NL', {maximumFractionDigits: 2});
+                        const sub = 'color:var(--secondary-text-color)';
+                        const v = num('number.retatrutide_bewerken_pijn'); return v === null ? '—' : `${dosis(v)}<span style="font-size:12px;font-weight:500;${sub}"> </span>`;
+                        ]]]
+                      minus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:minus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_pijn
+                            data:
+                              value: '[[[ return Math.max(0, Math.round(((Number(states[''number.retatrutide_bewerken_pijn''].state) || 0) - 1) / 1) * 1); ]]]'
+                      plus:
+                        card:
+                          type: custom:button-card
+                          template: glp1_rond
+                          icon: mdi:plus
+                          tap_action:
+                            action: perform-action
+                            perform_action: number.set_value
+                            target:
+                              entity_id: number.retatrutide_bewerken_pijn
+                            data:
+                              value: '[[[ return Math.min(10, Math.round(((Number(states[''number.retatrutide_bewerken_pijn''].state) || 0) + 1) / 1) * 1); ]]]'
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"val minus plus"'
+                      - grid-template-columns: auto 44px 44px
+                      - column-gap: 8px
+                      custom_fields:
+                        val:
+                        - font-size: 18px
+                        - font-weight: '700'
+                        - margin-right: 4px
+                        - white-space: nowrap
+            - type: custom:button-card
+              template: glp1_rij
+              entity: text.retatrutide_bewerken_notitie
+              icon: mdi:note-text-outline
+              name: Notitie
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                return ok('text.retatrutide_bewerken_notitie') ? st('text.retatrutide_bewerken_notitie') : 'Tik om een notitie toe te voegen';
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              show_icon: false
+              show_name: false
+              show_state: false
+              show_label: false
+              tap_action:
+                action: none
+              hold_action:
+                action: none
+              custom_fields:
+                opslaan:
+                  card:
+                    type: custom:button-card
+                    template: glp1_actie
+                    icon: mdi:check
+                    name: Opslaan
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.retatrutide_bewerken_opslaan
+                annuleren:
+                  card:
+                    type: custom:button-card
+                    template: glp1_pil
+                    icon: mdi:close
+                    name: Annuleren
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.retatrutide_bewerken_annuleren
+                verwijderen:
+                  card:
+                    type: custom:button-card
+                    template: glp1_rond
+                    entity: button.retatrutide_bewerken_verwijderen
+                    icon: mdi:delete-outline
+                    tap_action:
+                      action: perform-action
+                      perform_action: button.press
+                      target:
+                        entity_id: button.retatrutide_bewerken_verwijderen
+                      confirmation:
+                        text: Deze injectie verwijderen?
+                    styles:
+                      icon:
+                      - color: 'var(--error-color, #e45649)'
+                      card:
+                      - display: |-
+                          [[[
+                          const st = (e) => states[e]?.state;
+                          return st('button.retatrutide_bewerken_verwijderen') === 'unavailable' ? 'none' : 'flex';
+                          ]]]
+              styles:
+                card:
+                - padding: 8px 14px 14px
+                grid:
+                - grid-template-areas: '"opslaan annuleren verwijderen"'
+                - grid-template-columns: auto auto 1fr
+                - column-gap: 8px
+                custom_fields:
+                  annuleren:
+                  - align-self: center
+                  verwijderen:
+                  - justify-self: end
+        - type: conditional
+          conditions:
+          - condition: state
+            entity: datetime.retatrutide_bewerken_tijdstip
+            state:
+            - unavailable
+            - unknown
+          card:
+            type: custom:stack-in-card
+            mode: vertical
+            cards:
+            - type: heading
+              heading: Laatste injecties
+              heading_style: subtitle
+              icon: mdi:format-list-bulleted
+            - type: custom:button-card
+              template: glp1_rij
+              icon: mdi:plus
+              name: Injectie toevoegen
+              label: Met een datum en tijd die je zelf kiest
+              tap_action:
+                action: perform-action
+                perform_action: button.press
+                target:
+                  entity_id: button.retatrutide_injectie_toevoegen
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
+            - type: custom:button-card
+              template: glp1_injectie
+              variables:
+                rij: 0
+            - type: custom:button-card
+              template: glp1_injectie
+              variables:
+                rij: 1
+            - type: custom:button-card
+              template: glp1_injectie
+              variables:
+                rij: 2
+            - type: custom:button-card
+              template: glp1_injectie
+              variables:
+                rij: 3
+            - type: custom:button-card
+              template: glp1_injectie
+              variables:
+                rij: 4
+            - type: custom:button-card
+              template: glp1_injectie
+              variables:
+                rij: 5
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_injectie_bewerken
+              icon: mdi:pencil-box-multiple-outline
+              name: Oudere injectie bewerken
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                return `Kies uit alle ${st('sensor.retatrutide_aantal_injecties') ?? 0} injecties`;
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
         - type: custom:expander-card
           expanded: false
           title-card-button-overlay: true
@@ -845,7 +1856,7 @@ views:
                 const name = states['sensor.retatrutide_laatste_injectie']?.attributes?.friendly_name?.split(' ')[0] || 'Injectie';
                 if (!list.length) return `<div style="${sub};font-size:13px">Nog geen injecties</div>`;
                 let month = '', out = '';
-                for (const i of list.slice(0, 1000)) {
+                for (const i of list) {
                   const m = new Date(i.t).toLocaleDateString('nl-NL', {month: 'long', year: 'numeric'}).toUpperCase();
                   if (m !== month) {
                     month = m;
@@ -2209,7 +3220,11 @@ views:
             content: |-
               **Niveau.** Per injectie telt een curve die na ongeveer anderhalve dag piekt en daarna met een halfwaardetijd van ongeveer {{ state_attr('sensor.retatrutide_medicatieniveau', 'half_life_days') }} dagen afneemt. Alle injecties samen geven het geschatte niveau. Voor retatrutide is de curve afgeleid van je Shotsy-export, zodat de getallen vrijwel gelijk zijn. Het is een schatting, geen bloedwaarde.
 
-              **Planning.** De volgende injectie komt het aantal dagen na de vorige, of op de vaste weekdag als die is ingesteld. Met *Datum en tijd* zet je hem eenmalig anders. Na een registratie gaat de planning weer vanzelf.
+              **Planning.** De volgende injectie komt het aantal dagen na de vorige, of op de vaste weekdag als die is ingesteld. Met *Verzetten* zet je hem eenmalig anders. Na een registratie gaat de planning weer vanzelf.
+
+              **Achteraf invullen of aanpassen.** *Andere datum* en *Injectie toevoegen* registreren een injectie op een eerder moment. Tik op een injectie in de lijst om hem te bewerken of te verwijderen.
+
+              **Kliks.** Medicatie gedeeld door water geeft de sterkte in mg/ml. De dosis gedeeld door de sterkte is het aantal ml, en op een U-100-pen is 1 eenheid 0,01 ml.
 
               **Prikplek.** Standaard de plek die het langst niet is gebruikt.
 

@@ -1,4 +1,4 @@
-"""Number entities: next dose, interval, weight goals and the agenda day's log."""
+"""Number entities: next dose, interval, weight goals, vial, the agenda day's log and the injection editor."""
 
 from __future__ import annotations
 
@@ -7,14 +7,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberEntityDescription, NumberMode
-from homeassistant.const import EntityCategory, UnitOfMass, UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfMass, UnitOfTime, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import slugify
 
 from .calc import next_dose
 from .const import SIDE_EFFECT_MAX
-from .entity import GLP1Entity
+from .entity import DraftEntity, GLP1Entity
 from .tracker import GLP1ConfigEntry, GLP1Tracker
 
 
@@ -88,6 +88,58 @@ NUMBERS: tuple[GLP1NumberDescription, ...] = (
         value_fn=lambda t: t.records.day(t.day).protein,
         set_fn=lambda t, v: t.async_log_day(t.day, protein=v),
     ),
+    GLP1NumberDescription(
+        key="flacon_mg",
+        native_unit_of_measurement=UnitOfMass.MILLIGRAMS,
+        native_min_value=0,
+        native_max_value=1000,
+        native_step=0.5,
+        mode=NumberMode.BOX,
+        value_fn=lambda t: t.records.vial_mg,
+        set_fn=lambda t, v: t.async_set(vial_mg=v or None),
+    ),
+    GLP1NumberDescription(
+        key="flacon_water",
+        native_unit_of_measurement=UnitOfVolume.MILLILITERS,
+        native_min_value=0,
+        native_max_value=100,
+        native_step=0.01,
+        mode=NumberMode.BOX,
+        value_fn=lambda t: t.records.vial_water_ml,
+        set_fn=lambda t, v: t.async_set(vial_water_ml=round(v, 2) or None),
+    ),
+    GLP1NumberDescription(
+        key="eenheden_per_klik",
+        native_min_value=0.5,
+        native_max_value=10,
+        native_step=0.5,
+        mode=NumberMode.BOX,
+        entity_category=EntityCategory.CONFIG,
+        value_fn=lambda t: t.records.units_per_click,
+        set_fn=lambda t, v: t.async_set(units_per_click=v),
+    ),
+)
+
+DRAFT_NUMBERS: tuple[GLP1NumberDescription, ...] = (
+    GLP1NumberDescription(
+        key="bewerken_dosis",
+        native_unit_of_measurement=UnitOfMass.MILLIGRAMS,
+        native_min_value=0,
+        native_max_value=100,
+        native_step=0.05,
+        mode=NumberMode.BOX,
+        value_fn=lambda t: t.draft.dose_mg,
+        set_fn=lambda t, v: t.async_update_draft(dose_mg=v),
+    ),
+    GLP1NumberDescription(
+        key="bewerken_pijn",
+        native_min_value=0,
+        native_max_value=10,
+        native_step=1,
+        mode=NumberMode.SLIDER,
+        value_fn=lambda t: t.draft.pain or 0,
+        set_fn=lambda t, v: t.async_update_draft(pain=v or None),
+    ),
 )
 
 
@@ -98,6 +150,7 @@ async def async_setup_entry(
 ) -> None:
     tracker = entry.runtime_data
     entities: list[NumberEntity] = [GLP1Number(tracker, d) for d in NUMBERS]
+    entities.extend(DraftNumber(tracker, d) for d in DRAFT_NUMBERS)
     entities.extend(SideEffectNumber(tracker, name) for name in tracker.side_effects)
     async_add_entities(entities)
 
@@ -115,6 +168,10 @@ class GLP1Number(GLP1Entity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self.entity_description.set_fn(self.tracker, value)
+
+
+class DraftNumber(DraftEntity, GLP1Number):
+    """Field of the injection editor."""
 
 
 class SideEffectNumber(GLP1Entity, NumberEntity):

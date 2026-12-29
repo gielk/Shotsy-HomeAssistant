@@ -13,6 +13,9 @@ import math
 from .models import Injection, TrackerData, WeightEntry
 from .pk import LevelCalculator
 
+# A U-100 pen gives 100 units per ml, whatever is in the cartridge.
+UNITS_PER_ML = 100
+
 
 def ms(dt: datetime) -> int:
     return int(dt.timestamp() * 1000)
@@ -85,6 +88,21 @@ def next_site(data: TrackerData, sites: list[str]) -> str | None:
     if data.next_site and data.next_site in sites:
         return data.next_site
     return suggest_site(data.injections, sites)
+
+
+def pen_dose(dose_mg: float, vial_mg: float, water_ml: float, units_per_click: float) -> dict:
+    """Clicks on the pen for a dose, and the dose those whole clicks really give."""
+    concentration = vial_mg / water_ml
+    units = dose_mg / concentration * UNITS_PER_ML
+    clicks = math.floor(round(units / units_per_click, 6) + 0.5)
+    return {
+        "dose_mg": dose_mg,
+        "clicks": clicks,
+        "clicks_exact": round(units / units_per_click, 2),
+        "units": round(clicks * units_per_click, 2),
+        "volume_ml": round(units / UNITS_PER_ML, 4),
+        "actual_mg": round(clicks * units_per_click / UNITS_PER_ML * concentration, 2),
+    }
 
 
 def _weight_at(weights: list[WeightEntry], at: datetime) -> float | None:

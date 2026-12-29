@@ -12,7 +12,8 @@
       "bmi": { "default": "mdi:human" },
       "gewicht_per_week": { "default": "mdi:timer-sand" },
       "tot_doel": { "default": "mdi:flag-checkered" },
-      "dagoverzicht": { "default": "mdi:calendar-text" }
+      "dagoverzicht": { "default": "mdi:calendar-text" },
+      "kliks": { "default": "mdi:calculator-variant" }
     },
     "number": {
       "volgende_dosis": { "default": "mdi:eyedropper-plus" },
@@ -20,7 +21,28 @@
       "doelgewicht": { "default": "mdi:flag" },
       "startgewicht": { "default": "mdi:flag-outline" },
       "calorieen": { "default": "mdi:food-apple" },
-      "eiwitten": { "default": "mdi:food-steak" }
+      "eiwitten": { "default": "mdi:food-steak" },
+      "flacon_mg": { "default": "mdi:bottle-tonic-plus" },
+      "flacon_water": { "default": "mdi:water" },
+      "eenheden_per_klik": { "default": "mdi:knob" },
+      "bewerken_dosis": { "default": "mdi:eyedropper" },
+      "bewerken_pijn": { "default": "mdi:lightning-bolt-outline" }
+    },
+    "select": {
+      "injectie_bewerken": { "default": "mdi:pencil" },
+      "bewerken_prikplek": { "default": "mdi:human-handsdown" }
+    },
+    "datetime": {
+      "bewerken_tijdstip": { "default": "mdi:calendar-edit" }
+    },
+    "text": {
+      "bewerken_notitie": { "default": "mdi:note-text-outline" }
+    },
+    "button": {
+      "injectie_toevoegen": { "default": "mdi:plus" },
+      "bewerken_opslaan": { "default": "mdi:content-save" },
+      "bewerken_annuleren": { "default": "mdi:close" },
+      "bewerken_verwijderen": { "default": "mdi:delete-outline" }
     }
   },
   "services": {

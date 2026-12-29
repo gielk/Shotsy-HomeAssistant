@@ -9,7 +9,10 @@ medicijn met een eigen halfwaardetijd.
 ## Wat het doet
 
 - **Injecties registreren** met dosis, tijdstip, prikplek, pijn en notitie. Met één knop, vanuit een melding op je
-  telefoon of met een actie.
+  telefoon of met een actie. Achteraf invullen met een eigen datum en tijd kan ook.
+- **Injecties bewerken**: tik op een injectie in de lijst om tijdstip, dosis, prikplek, pijn of notitie aan te passen of
+  om hem te verwijderen.
+- **Klikscalculator** voor een insulinepen: hoeveel kliks bij je dosis horen, uit de medicatie en het water in je flacon.
 - **Geschat medicatieniveau** nu, per dag en een verwachting voor de komende weken, ook met je geplande injecties erbij.
 - **Planning**: volgende injectie een aantal dagen na de vorige, of op een vaste weekdag en tijd. Eenmalig verzetten kan.
 - **Prikplekken afwisselen**: stelt de plek voor die het langst niet is gebruikt.
@@ -68,6 +71,11 @@ Met de naam *Retatrutide*:
 | `sensor.retatrutide_dagoverzicht` | Alles van de dag die in de agenda openstaat. |
 | `button.retatrutide_injectie_registreren` | Registreert nu een injectie met de geplande dosis en plek. |
 | `number.retatrutide_volgende_dosis`, `select.retatrutide_volgende_prikplek`, `datetime.retatrutide_volgende_injectie` | De volgende injectie aanpassen. |
+| `button.retatrutide_injectie_toevoegen`, `select.retatrutide_injectie_bewerken` | Een nieuwe of een bestaande injectie openen in het bewerkscherm. |
+| `datetime.retatrutide_bewerken_tijdstip`, `number.retatrutide_bewerken_dosis`, `_pijn`, `select.retatrutide_bewerken_prikplek`, `text.retatrutide_bewerken_notitie` | De velden van het bewerkscherm. Alleen beschikbaar als er een injectie openstaat. |
+| `button.retatrutide_bewerken_opslaan`, `_annuleren`, `_verwijderen` | Pas bij opslaan verandert er iets in je gegevens. |
+| `sensor.retatrutide_kliks` | Kliks voor de volgende dosis. Attributen: mg/ml, ml, de dosis na afronden en een tabel van 1 tot 12 mg. |
+| `number.retatrutide_flacon_mg`, `_flacon_water`, `_eenheden_per_klik` | Invoer voor de klikscalculator. |
 | `number.retatrutide_interval`, `_doelgewicht`, `_startgewicht` | Instellingen. |
 | `date.retatrutide_agendadag` | De dag in de agenda. De bijwerking-, calorie-, eiwit- en notitie-entiteiten volgen deze dag. |
 | `number.retatrutide_bijwerking_<naam>`, `number.retatrutide_calorieen`, `_eiwitten`, `text.retatrutide_dagnotitie` | Daglog. |
@@ -104,6 +112,22 @@ python dashboard/generate_dashboard.py --prefix retatrutide \
 `examples/injectie_herinnering.yaml` is een automatisering die een melding stuurt op het geplande tijdstip, met de
 knoppen *Gezet* (registreert de injectie) en *Over 1 uur*. Vervang `notify.mobile_app_jouw_telefoon` door je eigen
 telefoon en plak hem in een nieuwe automatisering (*Bewerken in YAML*).
+
+## Kliks op de pen
+
+Een U-100-pen geeft 100 eenheden per ml, en bij de meeste pennen is 1 klik 1 eenheid (0,01 ml). Voor een pen met halve
+eenheden zet je `number.retatrutide_eenheden_per_klik` op 0,5.
+
+```text
+sterkte (mg/ml) = medicatie in de flacon / toegevoegd water
+kliks           = dosis / sterkte × 100 / eenheden per klik
+```
+
+Met 30 mg in 1,5 ml is de sterkte 20 mg/ml en is 5 mg dus 25 kliks. Met 40 mg in 1,5 ml is dat 26,67 mg/ml en 19 kliks
+(5,07 mg). Hele kliks komen niet altijd precies op je dosis uit; de kaart laat zien wat je na afronden krijgt.
+
+De uitkomst klopt alleen als beide waarden kloppen. Controleer ze bij elke nieuwe flacon en lees de ingestelde stand af in
+het venster van de pen.
 
 ## Hoe het niveau wordt geschat
 

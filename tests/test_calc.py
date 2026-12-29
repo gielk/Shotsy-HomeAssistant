@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.glp1_tracker.calc import dose_stats, due_after, next_due, suggest_site, weight_stats
+from custom_components.glp1_tracker.calc import dose_stats, due_after, next_due, pen_dose, suggest_site, weight_stats
 from custom_components.glp1_tracker.models import Injection, TrackerData, WeightEntry
 
 TZ = ZoneInfo("Europe/Amsterdam")
@@ -81,3 +81,26 @@ def test_due_at_fixed_time():
     last = datetime.fromisoformat("2026-10-20T11:00:00+02:00")
     assert due_after(last, 7, weekday=1, tz=TZ) == datetime(2026, 10, 27, 11, 0, tzinfo=TZ)
     assert due_after(last, 7, tz=TZ) == datetime(2026, 10, 27, 11, 0, tzinfo=TZ)
+
+
+@pytest.mark.parametrize(
+    ("dose", "vial_mg", "water_ml", "units_per_click", "clicks", "exact", "actual"),
+    [
+        # 20 mg/ml: 5 mg is 0.25 ml, so 25 units on a U-100 pen.
+        (5, 30, 1.5, 1, 25, 25.0, 5.0),
+        (5, 40, 2.0, 1, 25, 25.0, 5.0),
+        # 26.67 mg/ml: whole clicks no longer hit the dose exactly.
+        (5, 40, 1.5, 1, 19, 18.75, 5.07),
+        (6, 40, 1.5, 1, 23, 22.5, 6.13),
+        # A pen with half units.
+        (5, 30, 1.5, 0.5, 50, 50.0, 5.0),
+        (5, 40, 1.5, 0.5, 38, 37.5, 5.07),
+    ],
+)
+def test_pen_dose(dose, vial_mg, water_ml, units_per_click, clicks, exact, actual):
+    result = pen_dose(dose, vial_mg, water_ml, units_per_click)
+    assert result["clicks"] == clicks
+    assert result["clicks_exact"] == exact
+    assert result["actual_mg"] == actual
+    assert result["units"] == clicks * units_per_click
+    assert result["volume_ml"] == pytest.approx(dose / (vial_mg / water_ml), abs=1e-4)

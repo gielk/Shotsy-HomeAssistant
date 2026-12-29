@@ -90,6 +90,10 @@ class TrackerData:
     goal_weight: float | None = None
     start_weight: float | None = None
     chart_range: str = "3m"
+    # Vial and pen, for the click calculator.
+    vial_mg: float | None = None
+    vial_water_ml: float | None = None
+    units_per_click: float = 1.0
 
     def sort(self) -> None:
         self.injections.sort(key=lambda i: i.time)
@@ -110,6 +114,9 @@ class TrackerData:
             "goal_weight": self.goal_weight,
             "start_weight": self.start_weight,
             "chart_range": self.chart_range,
+            "vial_mg": self.vial_mg,
+            "vial_water_ml": self.vial_water_ml,
+            "units_per_click": self.units_per_click,
         }
 
     @classmethod
@@ -128,6 +135,9 @@ class TrackerData:
             goal_weight=data.get("goal_weight"),
             start_weight=data.get("start_weight"),
             chart_range=data.get("chart_range") or "3m",
+            vial_mg=data.get("vial_mg"),
+            vial_water_ml=data.get("vial_water_ml"),
+            units_per_click=data.get("units_per_click") or 1.0,
         )
         tracker.sort()
         return tracker
