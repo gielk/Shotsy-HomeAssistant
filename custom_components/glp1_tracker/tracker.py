@@ -494,9 +494,10 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
         self.async_update_listeners()
 
     async def async_update_draft(self, **changes: Any) -> None:
-        if self.draft:
-            self.draft = replace(self.draft, **changes)
-            self.async_update_listeners()
+        if self.draft is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_injection_open")
+        self.draft = replace(self.draft, **changes)
+        self.async_update_listeners()
 
     @callback
     def async_close_draft(self) -> None:

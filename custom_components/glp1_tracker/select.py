@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from .calc import next_site
 from .const import CHART_RANGES, REMINDER_BEFORE, REMINDER_REPEAT, REMINDER_SNOOZE
-from .entity import DraftEntity, GLP1Entity
+from .entity import GLP1Entity
 from .models import Injection
 from .tracker import GLP1ConfigEntry, GLP1Tracker
 
@@ -116,7 +116,7 @@ class EditInjectionSelect(GLP1Entity, SelectEntity):
         self.tracker.async_open_draft(self.tracker.records.injections[::-1][self.options.index(option)])
 
 
-class DraftSiteSelect(DraftEntity, SelectEntity):
+class DraftSiteSelect(GLP1Entity, SelectEntity):
     def __init__(self, tracker: GLP1Tracker) -> None:
         super().__init__(tracker, "bewerken_prikplek", "select")
 
@@ -128,7 +128,7 @@ class DraftSiteSelect(DraftEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        return self.tracker.draft.site
+        return self.tracker.draft.site if self.tracker.draft else None
 
     async def async_select_option(self, option: str) -> None:
         await self.tracker.async_update_draft(site=option)

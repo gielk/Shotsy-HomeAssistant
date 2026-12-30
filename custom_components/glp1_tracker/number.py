@@ -14,7 +14,7 @@ from homeassistant.util import slugify
 
 from .calc import next_dose
 from .const import SIDE_EFFECT_MAX
-from .entity import DraftEntity, GLP1Entity
+from .entity import GLP1Entity
 from .tracker import GLP1ConfigEntry, GLP1Tracker
 
 
@@ -118,9 +118,6 @@ NUMBERS: tuple[GLP1NumberDescription, ...] = (
         value_fn=lambda t: t.records.units_per_click,
         set_fn=lambda t, v: t.async_set(units_per_click=v),
     ),
-)
-
-DRAFT_NUMBERS: tuple[GLP1NumberDescription, ...] = (
     GLP1NumberDescription(
         key="bewerken_dosis",
         native_unit_of_measurement=UnitOfMass.MILLIGRAMS,
@@ -128,7 +125,7 @@ DRAFT_NUMBERS: tuple[GLP1NumberDescription, ...] = (
         native_max_value=100,
         native_step=0.05,
         mode=NumberMode.BOX,
-        value_fn=lambda t: t.draft.dose_mg,
+        value_fn=lambda t: t.draft.dose_mg if t.draft else None,
         set_fn=lambda t, v: t.async_update_draft(dose_mg=v),
     ),
     GLP1NumberDescription(
@@ -137,7 +134,7 @@ DRAFT_NUMBERS: tuple[GLP1NumberDescription, ...] = (
         native_max_value=10,
         native_step=1,
         mode=NumberMode.SLIDER,
-        value_fn=lambda t: t.draft.pain or 0,
+        value_fn=lambda t: (t.draft.pain or 0) if t.draft else None,
         set_fn=lambda t, v: t.async_update_draft(pain=v or None),
     ),
 )
@@ -150,7 +147,6 @@ async def async_setup_entry(
 ) -> None:
     tracker = entry.runtime_data
     entities: list[NumberEntity] = [GLP1Number(tracker, d) for d in NUMBERS]
-    entities.extend(DraftNumber(tracker, d) for d in DRAFT_NUMBERS)
     entities.extend(SideEffectNumber(tracker, name) for name in tracker.side_effects)
     async_add_entities(entities)
 
@@ -168,10 +164,6 @@ class GLP1Number(GLP1Entity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self.entity_description.set_fn(self.tracker, value)
-
-
-class DraftNumber(DraftEntity, GLP1Number):
-    """Field of the injection editor."""
 
 
 class SideEffectNumber(GLP1Entity, NumberEntity):

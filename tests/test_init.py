@@ -149,7 +149,7 @@ def _injections(hass: HomeAssistant) -> list[dict]:
 
 async def test_add_injection_with_other_date(hass: HomeAssistant, entry, sample_csv) -> None:
     await _import(hass, sample_csv)
-    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unknown"
 
     await _press(hass, "injectie_toevoegen")
     # Starts as now, with the planned dose and site.
@@ -168,12 +168,33 @@ async def test_add_injection_with_other_date(hass: HomeAssistant, entry, sample_
     assert len(_injections(hass)) == 3
     await _press(hass, "bewerken_opslaan")
 
-    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unknown"
     last = hass.states.get("sensor.retatrutide_laatste_injectie")
     assert last.state == "2025-01-13T22:30:00+00:00"
     assert last.attributes["dose_mg"] == 5
     # The next one is a week after the injection, not after logging it.
     assert hass.states.get("sensor.retatrutide_volgende_injectie").state == "2025-01-20T22:30:00+00:00"
+
+
+@pytest.mark.parametrize(
+    ("domain", "key", "field", "value"),
+    [
+        ("datetime", "bewerken_tijdstip", "datetime", "2025-01-13 23:30:00"),
+        ("number", "bewerken_dosis", "value", 5),
+        ("number", "bewerken_pijn", "value", 2),
+        ("select", "bewerken_prikplek", "option", "Buik - Links Onder"),
+        ("text", "bewerken_notitie", "value", "andere pen"),
+    ],
+)
+async def test_editor_fields_without_open_injection(hass: HomeAssistant, entry, domain, key, field, value) -> None:
+    # No value, but not unavailable: nothing is wrong with them.
+    assert hass.states.get(f"{domain}.retatrutide_{key}").state == "unknown"
+    with pytest.raises(ServiceValidationError):
+        await _set(hass, domain, key, field, value)
+    await _press(hass, "injectie_toevoegen")
+    await _set(hass, domain, key, field, value)
+    await _press(hass, "bewerken_annuleren")
+    assert hass.states.get(f"{domain}.retatrutide_{key}").state == "unknown"
 
 
 async def test_forgotten_injection_keeps_schedule(hass: HomeAssistant, entry, sample_csv) -> None:
@@ -225,7 +246,7 @@ async def test_edit_injection(hass: HomeAssistant, entry, sample_csv) -> None:
     await _set(hass, "select", "injectie_bewerken", "option", options[2])
     await _press(hass, "bewerken_verwijderen")
     assert before[0]["id"] not in [i["id"] for i in _injections(hass)]
-    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unknown"
 
 
 async def test_draft_closes_when_injection_is_deleted(hass: HomeAssistant, entry, sample_csv) -> None:
@@ -233,7 +254,7 @@ async def test_draft_closes_when_injection_is_deleted(hass: HomeAssistant, entry
     options = hass.states.get("select.retatrutide_injectie_bewerken").attributes["options"]
     await _set(hass, "select", "injectie_bewerken", "option", options[0])
     await hass.services.async_call(DOMAIN, "delete_injection", {"injection_id": "last"}, blocking=True)
-    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unavailable"
+    assert hass.states.get("datetime.retatrutide_bewerken_tijdstip").state == "unknown"
 
 
 async def test_click_calculator(hass: HomeAssistant, entry) -> None:

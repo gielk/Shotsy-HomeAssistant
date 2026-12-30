@@ -303,6 +303,9 @@
     "dose_required": {
       "message": "Geen dosis opgegeven en geen eerdere dosis om te gebruiken."
     },
+    "no_injection_open": {
+      "message": "Er staat geen injectie open. Kies eerst Injectie toevoegen of een injectie om te bewerken."
+    },
     "path_not_allowed": {
       "message": "{path} ligt buiten de config-map."
     },

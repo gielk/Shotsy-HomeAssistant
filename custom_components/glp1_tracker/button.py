@@ -6,7 +6,7 @@ from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import DraftEntity, GLP1Entity
+from .entity import GLP1Entity
 from .tracker import GLP1ConfigEntry, GLP1Tracker
 
 
@@ -47,7 +47,15 @@ class AddInjectionButton(GLP1Entity, ButtonEntity):
         self.tracker.async_open_draft()
 
 
-class SaveDraftButton(DraftEntity, ButtonEntity):
+class DraftButton(GLP1Entity, ButtonEntity):
+    """Button of the injection editor. Only available while an injection is open in it."""
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.tracker.draft is not None
+
+
+class SaveDraftButton(DraftButton):
     def __init__(self, tracker: GLP1Tracker) -> None:
         super().__init__(tracker, "bewerken_opslaan", "button")
 
@@ -55,7 +63,7 @@ class SaveDraftButton(DraftEntity, ButtonEntity):
         await self.tracker.async_save_draft()
 
 
-class CancelDraftButton(DraftEntity, ButtonEntity):
+class CancelDraftButton(DraftButton):
     def __init__(self, tracker: GLP1Tracker) -> None:
         super().__init__(tracker, "bewerken_annuleren", "button")
 
@@ -63,7 +71,7 @@ class CancelDraftButton(DraftEntity, ButtonEntity):
         self.tracker.async_close_draft()
 
 
-class DeleteDraftButton(DraftEntity, ButtonEntity):
+class DeleteDraftButton(DraftButton):
     def __init__(self, tracker: GLP1Tracker) -> None:
         super().__init__(tracker, "bewerken_verwijderen", "button")
 

@@ -8,7 +8,7 @@ from homeassistant.components.datetime import DateTimeEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .entity import DraftEntity, GLP1Entity
+from .entity import GLP1Entity
 from .tracker import GLP1ConfigEntry, GLP1Tracker
 
 
@@ -36,13 +36,15 @@ class NextInjectionDateTime(GLP1Entity, DateTimeEntity):
         await self.tracker.async_set(next_due_override=value)
 
 
-class DraftDateTime(DraftEntity, DateTimeEntity):
+class DraftDateTime(GLP1Entity, DateTimeEntity):
+    """No value while no injection is open in the editor, like the other draft fields."""
+
     def __init__(self, tracker: GLP1Tracker) -> None:
         super().__init__(tracker, "bewerken_tijdstip", "datetime")
 
     @property
-    def native_value(self) -> datetime:
-        return self.tracker.draft.time
+    def native_value(self) -> datetime | None:
+        return self.tracker.draft.time if self.tracker.draft else None
 
     async def async_set_value(self, value: datetime) -> None:
         await self.tracker.async_update_draft(time=value)

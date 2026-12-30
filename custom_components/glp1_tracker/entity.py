@@ -32,11 +32,3 @@ class GLP1Entity(CoordinatorEntity[GLP1Tracker]):
     @property
     def tracker(self) -> GLP1Tracker:
         return self.coordinator
-
-
-class DraftEntity(GLP1Entity):
-    """Part of the injection editor. Only available while an injection is open in it."""
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.tracker.draft is not None

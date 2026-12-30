@@ -303,6 +303,9 @@
     "dose_required": {
       "message": "No dose given and no earlier dose to use."
     },
+    "no_injection_open": {
+      "message": "No injection is open. Choose Add injection or an injection to edit first."
+    },
     "path_not_allowed": {
       "message": "{path} is outside the config folder."
     },

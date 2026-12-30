@@ -72,7 +72,7 @@ Met de naam *Retatrutide*:
 | `button.retatrutide_injectie_registreren` | Registreert nu een injectie met de geplande dosis en plek. |
 | `number.retatrutide_volgende_dosis`, `select.retatrutide_volgende_prikplek`, `datetime.retatrutide_volgende_injectie` | De volgende injectie aanpassen. |
 | `button.retatrutide_injectie_toevoegen`, `select.retatrutide_injectie_bewerken` | Een nieuwe of een bestaande injectie openen in het bewerkscherm. |
-| `datetime.retatrutide_bewerken_tijdstip`, `number.retatrutide_bewerken_dosis`, `_pijn`, `select.retatrutide_bewerken_prikplek`, `text.retatrutide_bewerken_notitie` | De velden van het bewerkscherm. Alleen beschikbaar als er een injectie openstaat. |
+| `datetime.retatrutide_bewerken_tijdstip`, `number.retatrutide_bewerken_dosis`, `_pijn`, `select.retatrutide_bewerken_prikplek`, `text.retatrutide_bewerken_notitie` | De velden van het bewerkscherm. Zonder waarde (`unknown`) als er geen injectie openstaat. |
 | `button.retatrutide_bewerken_opslaan`, `_annuleren`, `_verwijderen` | Pas bij opslaan verandert er iets in je gegevens. |
 | `sensor.retatrutide_kliks` | Kliks voor de volgende dosis. Attributen: mg/ml, ml, de dosis na afronden en een tabel van 1 tot 12 mg. |
 | `number.retatrutide_flacon_mg`, `_flacon_water`, `_eenheden_per_klik` | Invoer voor de klikscalculator. |
