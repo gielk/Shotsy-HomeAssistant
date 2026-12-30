@@ -115,6 +115,9 @@
       "volgende_injectie": {
         "name": "Next injection"
       },
+      "volgende_herinnering": {
+        "name": "Next reminder"
+      },
       "gewicht": {
         "name": "Weight"
       },
@@ -197,6 +200,37 @@
       },
       "bewerken_prikplek": {
         "name": "Edit: site"
+      },
+      "herinnering_vooraf": {
+        "name": "Reminder before",
+        "state": {
+          "off": "Off",
+          "1h": "1 hour",
+          "3h": "3 hours",
+          "1d": "1 day",
+          "2d": "2 days"
+        }
+      },
+      "herinnering_herhalen": {
+        "name": "Reminder repeat",
+        "state": {
+          "off": "Off",
+          "15m": "15 minutes",
+          "30m": "30 minutes",
+          "1h": "1 hour",
+          "2h": "2 hours",
+          "4h": "4 hours"
+        }
+      },
+      "herinnering_uitstel": {
+        "name": "Reminder snooze",
+        "state": {
+          "15m": "15 minutes",
+          "30m": "30 minutes",
+          "1h": "1 hour",
+          "2h": "2 hours",
+          "3h": "3 hours"
+        }
       }
     },
     "datetime": {
@@ -240,6 +274,19 @@
     "calendar": {
       "agenda": {
         "name": "Agenda"
+      }
+    },
+    "switch": {
+      "niet_storen": {
+        "name": "Quiet hours"
+      }
+    },
+    "time": {
+      "niet_storen_van": {
+        "name": "Quiet hours: from"
+      },
+      "niet_storen_tot": {
+        "name": "Quiet hours: to"
       }
     }
   },
@@ -348,6 +395,20 @@
         "injection_id": {
           "name": "Injection ID",
           "description": "ID from the injection list, or 'last' for the most recent one."
+        }
+      }
+    },
+    "snooze_reminder": {
+      "name": "Snooze reminder",
+      "description": "No reminders for the planned injection until the given time.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Medication",
+          "description": "Only needed when you track more than one medication."
+        },
+        "until": {
+          "name": "Until",
+          "description": "Default: now plus the snooze time from the settings."
         }
       }
     },

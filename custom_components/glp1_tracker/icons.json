@@ -6,6 +6,7 @@
       "laatste_dosis": { "default": "mdi:eyedropper" },
       "aantal_injecties": { "default": "mdi:counter" },
       "volgende_injectie": { "default": "mdi:calendar-clock" },
+      "volgende_herinnering": { "default": "mdi:bell-ring-outline" },
       "gewicht": { "default": "mdi:scale-bathroom" },
       "gewicht_verandering": { "default": "mdi:trending-down" },
       "gewicht_verandering_procent": { "default": "mdi:percent-outline" },
@@ -30,7 +31,17 @@
     },
     "select": {
       "injectie_bewerken": { "default": "mdi:pencil" },
-      "bewerken_prikplek": { "default": "mdi:human-handsdown" }
+      "bewerken_prikplek": { "default": "mdi:human-handsdown" },
+      "herinnering_vooraf": { "default": "mdi:bell-plus-outline" },
+      "herinnering_herhalen": { "default": "mdi:bell-ring-outline" },
+      "herinnering_uitstel": { "default": "mdi:bell-sleep-outline" }
+    },
+    "switch": {
+      "niet_storen": { "default": "mdi:weather-night" }
+    },
+    "time": {
+      "niet_storen_van": { "default": "mdi:weather-night" },
+      "niet_storen_tot": { "default": "mdi:weather-sunset-up" }
     },
     "datetime": {
       "bewerken_tijdstip": { "default": "mdi:calendar-edit" }
@@ -49,6 +60,7 @@
     "log_injection": { "service": "mdi:needle" },
     "update_injection": { "service": "mdi:pencil" },
     "delete_injection": { "service": "mdi:delete" },
+    "snooze_reminder": { "service": "mdi:bell-sleep-outline" },
     "log_day": { "service": "mdi:calendar-edit" },
     "log_weight": { "service": "mdi:scale-bathroom" },
     "import_shotsy_csv": { "service": "mdi:file-import" },

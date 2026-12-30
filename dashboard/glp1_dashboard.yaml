@@ -107,7 +107,6 @@ button_card_templates:
       - font-weight: '600'
       - color: '#fff'
   glp1_segment:
-    entity: select.retatrutide_grafiekperiode
     show_icon: false
     show_name: true
     show_label: false
@@ -116,7 +115,7 @@ button_card_templates:
       action: perform-action
       perform_action: select.select_option
       target:
-        entity_id: select.retatrutide_grafiekperiode
+        entity_id: '[[[ return entity.entity_id; ]]]'
       data:
         option: '[[[ return variables.optie; ]]]'
     hold_action:
@@ -2030,21 +2029,25 @@ views:
               cards:
               - type: custom:button-card
                 template: glp1_segment
+                entity: select.retatrutide_grafiekperiode
                 name: 1 maand
                 variables:
                   optie: 1m
               - type: custom:button-card
                 template: glp1_segment
+                entity: select.retatrutide_grafiekperiode
                 name: 3 maanden
                 variables:
                   optie: 3m
               - type: custom:button-card
                 template: glp1_segment
+                entity: select.retatrutide_grafiekperiode
                 name: 6 maanden
                 variables:
                   optie: 6m
               - type: custom:button-card
                 template: glp1_segment
+                entity: select.retatrutide_grafiekperiode
                 name: Altijd
                 variables:
                   optie: all
@@ -3106,19 +3109,19 @@ views:
             padding: '0'
             grid-gap: 8px
             place-items: start stretch
-            grid-template-areas: '"waarden" "overig" "uitleg"'
+            grid-template-areas: '"schema" "herinnering" "uitleg"'
             grid-template-columns: minmax(0, 1fr)
             mediaquery:
               '(min-width: 800px) and (max-width: 870px)':
-                grid-template-areas: '"waarden overig" "uitleg overig"'
+                grid-template-areas: '"schema herinnering" "uitleg herinnering"'
                 grid-template-columns: repeat(2, minmax(0, 1fr))
                 grid-template-rows: auto 1fr
               '(min-width: 1080px) and (max-width: 1439px)':
-                grid-template-areas: '"waarden overig" "uitleg overig"'
+                grid-template-areas: '"schema herinnering" "uitleg herinnering"'
                 grid-template-columns: repeat(2, minmax(0, 1fr))
                 grid-template-rows: auto 1fr
               '(min-width: 1440px)':
-                grid-template-areas: '"waarden overig uitleg"'
+                grid-template-areas: '"schema herinnering uitleg"'
                 grid-template-columns: repeat(3, minmax(0, 1fr))
                 grid-template-rows: 1fr
           cards:
@@ -3190,6 +3193,24 @@ views:
                         - font-weight: '700'
                         - margin-right: 4px
                         - white-space: nowrap
+            - type: custom:button-card
+              template: glp1_rij
+              entity: datetime.retatrutide_volgende_injectie
+              icon: mdi:calendar-edit
+              name: Volgende injectie
+              label: |-
+                [[[
+                const st = (e) => states[e]?.state;
+                const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
+                const dag = (t) => new Date(t).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'});
+                const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
+                const e = 'datetime.retatrutide_volgende_injectie';
+                return ok(e) ? `${dag(st(e))} om ${tijd(st(e))} · tik om te verzetten` : 'Nog niet gepland';
+                ]]]
+              tap_action:
+                action: more-info
+              custom_fields:
+                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
             - type: custom:button-card
               template: glp1_rij
               entity: number.retatrutide_doelgewicht
@@ -3323,44 +3344,33 @@ views:
                         - margin-right: 4px
                         - white-space: nowrap
             view_layout:
-              grid-area: waarden
+              grid-area: schema
           - type: vertical-stack
             cards:
             - type: custom:button-card
               template: glp1_rij
-              entity: datetime.retatrutide_volgende_injectie
-              icon: mdi:calendar-edit
-              name: Volgende injectie
+              entity: automation.medicatie_injectie_herinnering
+              triggers_update:
+              - automation.medicatie_injectie_herinnering
+              - sensor.retatrutide_volgende_herinnering
+              icon: mdi:bell-ring-outline
+              name: Herinnering op iPhone
               label: |-
                 [[[
                 const st = (e) => states[e]?.state;
                 const ok = (e) => { const s = st(e); return s !== undefined && s !== 'unknown' && s !== 'unavailable' && s !== ''; };
                 const dag = (t) => new Date(t).toLocaleDateString('nl-NL', {weekday: 'short', day: 'numeric', month: 'short'});
                 const tijd = (t) => new Date(t).toLocaleTimeString('nl-NL', {hour: '2-digit', minute: '2-digit'});
-                const e = 'datetime.retatrutide_volgende_injectie';
-                return ok(e) ? `${dag(st(e))} om ${tijd(st(e))} · tik om te verzetten` : 'Nog niet gepland';
-                ]]]
-              tap_action:
-                action: more-info
-              custom_fields:
-                right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
-            - type: custom:button-card
-              template: glp1_rij
-              entity: automation.medicatie_injectie_herinnering
-              icon: mdi:bell-ring-outline
-              name: Herinnering op iPhone
-              label: |-
-                [[[
-                const st = (e) => states[e]?.state;
-                return st('automation.medicatie_injectie_herinnering') === 'on' ? 'Melding op het geplande tijdstip' : 'Uit';
+                if (entity?.state !== 'on') return 'Uit';
+                const e = 'sensor.retatrutide_volgende_herinnering';
+                return ok(e) ? `Volgende melding ${dag(st(e))} om ${tijd(st(e))}` : 'Geen melding gepland';
                 ]]]
               tap_action:
                 action: toggle
               custom_fields:
                 right: |-
                   [[[
-                  const st = (e) => states[e]?.state;
-                  const on = st('automation.medicatie_injectie_herinnering') === 'on';
+                  const on = entity?.state === 'on';
                   return `<div style="width:46px;height:28px;border-radius:14px;position:relative;background:${on ? 'var(--primary-color)' : 'color-mix(in srgb, var(--primary-text-color) 18%, transparent)'}"><div style="position:absolute;top:3px;left:${on ? 21 : 3}px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)"></div></div>`;
                   ]]]
               styles:
@@ -3368,6 +3378,326 @@ views:
                 - background: '[[[ return entity?.state === ''on'' ? ''color-mix(in srgb, var(--primary-color) 18%, transparent)'' : ''color-mix(in srgb, var(--primary-text-color) 8%, transparent)''; ]]]'
                 icon:
                 - color: '[[[ return entity?.state === ''on'' ? ''var(--primary-color)'' : ''var(--secondary-text-color)''; ]]]'
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_herinnering_herhalen
+              icon: mdi:bell-badge-outline
+              name: Blijven herinneren
+              label: |-
+                [[[
+                const hoe = {'15m': 'Elk kwartier', '30m': 'Elk half uur', '1h': 'Elk uur', '2h': 'Elke 2 uur', '4h': 'Elke 4 uur'}[entity?.state];
+                return hoe ? `${hoe}, tot je prik is geregistreerd` : 'Eén melding op het geplande tijdstip';
+                ]]]
+              tap_action:
+                action: none
+              custom_fields:
+                knoppen:
+                  card:
+                    type: custom:button-card
+                    show_icon: false
+                    show_name: false
+                    tap_action:
+                      action: none
+                    hold_action:
+                      action: none
+                    custom_fields:
+                      o0:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_herhalen
+                          name: Uit
+                          variables:
+                            optie: 'off'
+                      o1:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_herhalen
+                          name: 15 min
+                          variables:
+                            optie: 15m
+                      o2:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_herhalen
+                          name: 30 min
+                          variables:
+                            optie: 30m
+                      o3:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_herhalen
+                          name: 1 uur
+                          variables:
+                            optie: 1h
+                      o4:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_herhalen
+                          name: 2 uur
+                          variables:
+                            optie: 2h
+                      o5:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_herhalen
+                          name: 4 uur
+                          variables:
+                            optie: 4h
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"o0 o1 o2 o3 o4 o5"'
+                      - grid-template-columns: repeat(6, minmax(0, 1fr))
+                      - column-gap: 6px
+              styles:
+                grid:
+                - grid-template-areas: '"i n right" "i l right" "knoppen knoppen knoppen"'
+                custom_fields:
+                  knoppen:
+                  - margin-top: 12px
+                  - justify-self: stretch
+            - type: custom:button-card
+              template: glp1_rij
+              entity: switch.retatrutide_niet_storen
+              triggers_update:
+              - switch.retatrutide_niet_storen
+              - time.retatrutide_niet_storen_van
+              - time.retatrutide_niet_storen_tot
+              icon: mdi:weather-night
+              name: Niet storen
+              label: |-
+                [[[
+                return entity?.state === 'on' ? 'Geen herhalingen tussen deze tijden' : 'Ook in de nacht herhalen';
+                ]]]
+              tap_action:
+                action: toggle
+              custom_fields:
+                right: |-
+                  [[[
+                  const on = entity?.state === 'on';
+                  return `<div style="width:46px;height:28px;border-radius:14px;position:relative;background:${on ? 'var(--primary-color)' : 'color-mix(in srgb, var(--primary-text-color) 18%, transparent)'}"><div style="position:absolute;top:3px;left:${on ? 21 : 3}px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)"></div></div>`;
+                  ]]]
+                knoppen:
+                  card:
+                    type: custom:button-card
+                    show_icon: false
+                    show_name: false
+                    tap_action:
+                      action: none
+                    hold_action:
+                      action: none
+                    custom_fields:
+                      o0:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: time.retatrutide_niet_storen_van
+                          name: |-
+                            [[[
+                            const st = (e) => states[e]?.state;
+                            return `Van ${(st('time.retatrutide_niet_storen_van') || '').slice(0, 5)}`;
+                            ]]]
+                          tap_action:
+                            action: more-info
+                      o1:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: time.retatrutide_niet_storen_tot
+                          name: |-
+                            [[[
+                            const st = (e) => states[e]?.state;
+                            return `Tot ${(st('time.retatrutide_niet_storen_tot') || '').slice(0, 5)}`;
+                            ]]]
+                          tap_action:
+                            action: more-info
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"o0 o1"'
+                      - grid-template-columns: repeat(2, minmax(0, 1fr))
+                      - column-gap: 6px
+              styles:
+                img_cell:
+                - background: '[[[ return entity?.state === ''on'' ? ''color-mix(in srgb, var(--primary-color) 18%, transparent)'' : ''color-mix(in srgb, var(--primary-text-color) 8%, transparent)''; ]]]'
+                icon:
+                - color: '[[[ return entity?.state === ''on'' ? ''var(--primary-color)'' : ''var(--secondary-text-color)''; ]]]'
+                grid:
+                - grid-template-areas: '"i n right" "i l right" "knoppen knoppen knoppen"'
+                custom_fields:
+                  knoppen:
+                  - margin-top: 12px
+                  - justify-self: stretch
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_herinnering_vooraf
+              icon: mdi:bell-plus-outline
+              name: Vooraf herinneren
+              label: Een extra melding voor het geplande tijdstip
+              tap_action:
+                action: none
+              custom_fields:
+                knoppen:
+                  card:
+                    type: custom:button-card
+                    show_icon: false
+                    show_name: false
+                    tap_action:
+                      action: none
+                    hold_action:
+                      action: none
+                    custom_fields:
+                      o0:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_vooraf
+                          name: Uit
+                          variables:
+                            optie: 'off'
+                      o1:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_vooraf
+                          name: 1 uur
+                          variables:
+                            optie: 1h
+                      o2:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_vooraf
+                          name: 3 uur
+                          variables:
+                            optie: 3h
+                      o3:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_vooraf
+                          name: 1 dag
+                          variables:
+                            optie: 1d
+                      o4:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_vooraf
+                          name: 2 dagen
+                          variables:
+                            optie: 2d
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"o0 o1 o2 o3 o4"'
+                      - grid-template-columns: repeat(5, minmax(0, 1fr))
+                      - column-gap: 6px
+              styles:
+                grid:
+                - grid-template-areas: '"i n right" "i l right" "knoppen knoppen knoppen"'
+                custom_fields:
+                  knoppen:
+                  - margin-top: 12px
+                  - justify-self: stretch
+            - type: custom:button-card
+              template: glp1_rij
+              entity: select.retatrutide_herinnering_uitstel
+              icon: mdi:bell-sleep-outline
+              name: Uitstellen
+              label: Zo lang wacht de knop 'Over …' in de melding
+              tap_action:
+                action: none
+              custom_fields:
+                knoppen:
+                  card:
+                    type: custom:button-card
+                    show_icon: false
+                    show_name: false
+                    tap_action:
+                      action: none
+                    hold_action:
+                      action: none
+                    custom_fields:
+                      o0:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_uitstel
+                          name: 15 min
+                          variables:
+                            optie: 15m
+                      o1:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_uitstel
+                          name: 30 min
+                          variables:
+                            optie: 30m
+                      o2:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_uitstel
+                          name: 1 uur
+                          variables:
+                            optie: 1h
+                      o3:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_uitstel
+                          name: 2 uur
+                          variables:
+                            optie: 2h
+                      o4:
+                        card:
+                          type: custom:button-card
+                          template: glp1_segment
+                          entity: select.retatrutide_herinnering_uitstel
+                          name: 3 uur
+                          variables:
+                            optie: 3h
+                    styles:
+                      card:
+                      - padding: '0'
+                      - background: none
+                      - box-shadow: none
+                      - border: none
+                      grid:
+                      - grid-template-areas: '"o0 o1 o2 o3 o4"'
+                      - grid-template-columns: repeat(5, minmax(0, 1fr))
+                      - column-gap: 6px
+              styles:
+                grid:
+                - grid-template-areas: '"i n right" "i l right" "knoppen knoppen knoppen"'
+                custom_fields:
+                  knoppen:
+                  - margin-top: 12px
+                  - justify-self: stretch
+            view_layout:
+              grid-area: herinnering
+          - type: vertical-stack
+            cards:
             - type: custom:button-card
               template: glp1_rij
               icon: mdi:cog-outline
@@ -3378,10 +3708,6 @@ views:
                 navigation_path: /config/integrations/integration/glp1_tracker
               custom_fields:
                 right: <ha-icon icon="mdi:chevron-right" style="--mdc-icon-size:24px;color:var(--secondary-text-color)"></ha-icon>
-            view_layout:
-              grid-area: overig
-          - type: vertical-stack
-            cards:
             - type: custom:expander-card
               expanded: false
               title-card-button-overlay: true
@@ -3395,7 +3721,7 @@ views:
                 template: glp1_rij
                 icon: mdi:help-circle-outline
                 name: Hoe werkt het?
-                label: Niveau, planning, gewicht en je gegevens
+                label: Niveau, planning, herinneringen en je gegevens
                 tap_action:
                   action: none
                 styles:
@@ -3410,6 +3736,8 @@ views:
                   **Niveau.** Per injectie telt een curve die na ongeveer anderhalve dag piekt en daarna met een halfwaardetijd van ongeveer {{ state_attr('sensor.retatrutide_medicatieniveau', 'half_life_days') }} dagen afneemt. Alle injecties samen geven het geschatte niveau. Voor retatrutide is de curve afgeleid van je Shotsy-export, zodat de getallen vrijwel gelijk zijn. Het is een schatting, geen bloedwaarde.
 
                   **Planning.** De volgende injectie komt het aantal dagen na de vorige, of op de vaste weekdag als die is ingesteld. Met *Verzetten* zet je hem eenmalig anders. Na een registratie gaat de planning weer vanzelf.
+
+                  **Herinneringen.** Op het geplande tijdstip krijg je altijd een melding. Daarna komt hij terug tot de prik is geregistreerd, met de knop *Gezet* of in het dashboard. *Over …* en *Morgen* in de melding stellen hem uit. *Niet storen* geldt voor de herhalingen en de melding vooraf.
 
                   **Achteraf invullen of aanpassen.** *Andere datum* en *Injectie toevoegen* registreren een injectie op een eerder moment. Tik op een injectie in de lijst om hem te bewerken of te verwijderen.
 

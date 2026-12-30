@@ -28,6 +28,7 @@ from .const import (
     ATTR_SIDE_EFFECTS,
     ATTR_SITE,
     ATTR_TIME,
+    ATTR_UNTIL,
     ATTR_WEIGHT,
     DOMAIN,
     SERVICE_DELETE_INJECTION,
@@ -36,6 +37,7 @@ from .const import (
     SERVICE_LOG_DAY,
     SERVICE_LOG_INJECTION,
     SERVICE_LOG_WEIGHT,
+    SERVICE_SNOOZE_REMINDER,
     SERVICE_UPDATE_INJECTION,
 )
 from .shotsy_csv import parse_shotsy_csv
@@ -55,6 +57,7 @@ INJECTION_FIELDS = {
 LOG_INJECTION_SCHEMA = vol.Schema({**ENTRY, **INJECTION_FIELDS})
 UPDATE_INJECTION_SCHEMA = vol.Schema({**ENTRY, vol.Required(ATTR_INJECTION_ID): cv.string, **INJECTION_FIELDS})
 DELETE_INJECTION_SCHEMA = vol.Schema({**ENTRY, vol.Required(ATTR_INJECTION_ID): cv.string})
+SNOOZE_REMINDER_SCHEMA = vol.Schema({**ENTRY, vol.Optional(ATTR_UNTIL): cv.datetime})
 LOG_DAY_SCHEMA = vol.Schema(
     {
         **ENTRY,
@@ -149,6 +152,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         tracker = _tracker(hass, call)
         await tracker.async_delete_injection(_injection(tracker, call.data[ATTR_INJECTION_ID]))
 
+    async def snooze_reminder(call: ServiceCall) -> None:
+        await _tracker(hass, call).async_snooze_reminder(_local(call.data.get(ATTR_UNTIL)))
+
     async def log_day(call: ServiceCall) -> None:
         tracker = _tracker(hass, call)
         day: date = call.data.get(ATTR_DATE) or tracker.day
@@ -206,6 +212,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_LOG_INJECTION, log_injection, LOG_INJECTION_SCHEMA, SupportsResponse.OPTIONAL),
         (SERVICE_UPDATE_INJECTION, update_injection, UPDATE_INJECTION_SCHEMA, SupportsResponse.NONE),
         (SERVICE_DELETE_INJECTION, delete_injection, DELETE_INJECTION_SCHEMA, SupportsResponse.NONE),
+        (SERVICE_SNOOZE_REMINDER, snooze_reminder, SNOOZE_REMINDER_SCHEMA, SupportsResponse.NONE),
         (SERVICE_LOG_DAY, log_day, LOG_DAY_SCHEMA, SupportsResponse.NONE),
         (SERVICE_LOG_WEIGHT, log_weight, LOG_WEIGHT_SCHEMA, SupportsResponse.NONE),
         (SERVICE_IMPORT_SHOTSY, import_shotsy, IMPORT_SCHEMA, SupportsResponse.OPTIONAL),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 import uuid
 
 
@@ -94,6 +94,18 @@ class TrackerData:
     vial_mg: float | None = None
     vial_water_ml: float | None = None
     units_per_click: float = 1.0
+    # Reminders: how long before the planned time, how often until the injection is logged, and how long the "later"
+    # button waits. See the choices in const.py.
+    reminder_before: str = "off"
+    reminder_repeat: str = "1h"
+    reminder_snooze: str = "1h"
+    # No repeated reminders between these times.
+    quiet: bool = True
+    quiet_from: time = time(23)
+    quiet_to: time = time(8)
+    # A snooze only counts for the injection it was meant for: the one planned at ``snoozed_due``.
+    snoozed_until: datetime | None = None
+    snoozed_due: datetime | None = None
 
     def sort(self) -> None:
         self.injections.sort(key=lambda i: i.time)
@@ -117,20 +129,31 @@ class TrackerData:
             "vial_mg": self.vial_mg,
             "vial_water_ml": self.vial_water_ml,
             "units_per_click": self.units_per_click,
+            "reminder_before": self.reminder_before,
+            "reminder_repeat": self.reminder_repeat,
+            "reminder_snooze": self.reminder_snooze,
+            "quiet": self.quiet,
+            "quiet_from": self.quiet_from.isoformat(),
+            "quiet_to": self.quiet_to.isoformat(),
+            "snoozed_until": self.snoozed_until.isoformat() if self.snoozed_until else None,
+            "snoozed_due": self.snoozed_due.isoformat() if self.snoozed_due else None,
         }
 
     @classmethod
     def from_dict(cls, data: dict | None) -> TrackerData:
         if not data:
             return cls()
-        override = data.get("next_due_override")
+
+        def moment(key: str) -> datetime | None:
+            return datetime.fromisoformat(data[key]) if data.get(key) else None
+
         tracker = cls(
             injections=[Injection.from_dict(i) for i in data.get("injections", [])],
             weights=[WeightEntry.from_dict(w) for w in data.get("weights", [])],
             days={date.fromisoformat(d): DayLog.from_dict(v) for d, v in (data.get("days") or {}).items()},
             next_dose=data.get("next_dose"),
             next_site=data.get("next_site"),
-            next_due_override=datetime.fromisoformat(override) if override else None,
+            next_due_override=moment("next_due_override"),
             interval_days=data.get("interval_days"),
             goal_weight=data.get("goal_weight"),
             start_weight=data.get("start_weight"),
@@ -138,6 +161,14 @@ class TrackerData:
             vial_mg=data.get("vial_mg"),
             vial_water_ml=data.get("vial_water_ml"),
             units_per_click=data.get("units_per_click") or 1.0,
+            reminder_before=data.get("reminder_before", cls.reminder_before),
+            reminder_repeat=data.get("reminder_repeat", cls.reminder_repeat),
+            reminder_snooze=data.get("reminder_snooze", cls.reminder_snooze),
+            quiet=data.get("quiet", cls.quiet),
+            quiet_from=time.fromisoformat(data["quiet_from"]) if data.get("quiet_from") else cls.quiet_from,
+            quiet_to=time.fromisoformat(data["quiet_to"]) if data.get("quiet_to") else cls.quiet_to,
+            snoozed_until=moment("snoozed_until"),
+            snoozed_due=moment("snoozed_due"),
         )
         tracker.sort()
         return tracker

@@ -91,6 +91,11 @@ SENSORS: tuple[GLP1SensorDescription, ...] = (
         },
     ),
     GLP1SensorDescription(
+        key="volgende_herinnering",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda d: d["next"]["reminder"],
+    ),
+    GLP1SensorDescription(
         key="gewicht",
         device_class=SensorDeviceClass.WEIGHT,
         native_unit_of_measurement=UnitOfMass.KILOGRAMS,

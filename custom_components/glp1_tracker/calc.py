@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 import calendar
-from datetime import date, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 import math
 
 from .models import Injection, TrackerData, WeightEntry
@@ -74,6 +74,61 @@ def next_due(
     if not data.injections:
         return None
     return due_after(data.injections[-1].time, interval_days, weekday, at, tz)
+
+
+def quiet_until(moment: datetime, quiet: tuple[time, time], tz: tzinfo) -> datetime | None:
+    """The end of the quiet hours ``moment`` falls in, or None if it is outside them."""
+    start, end = quiet
+    local = moment.astimezone(tz)
+    at = local.time()
+    inside = start <= at < end if start <= end else at >= start or at < end
+    if not inside:
+        return None
+    return datetime.combine(local.date() + timedelta(days=at >= end), end, tz)
+
+
+def next_reminder(
+    due: datetime,
+    now: datetime,
+    tz: tzinfo,
+    *,
+    before: timedelta | None = None,
+    repeat: timedelta | None = None,
+    snoozed: datetime | None = None,
+    quiet: tuple[time, time] | None = None,
+) -> datetime | None:
+    """The first reminder after ``now`` for an injection planned at ``due`` and not logged yet.
+
+    One reminder ``before`` the planned time, one at that time (or at the end of a snooze) and then one every
+    ``repeat``. Only the first and the last kind wait for the end of the quiet hours: the planned time and a snooze are
+    chosen on purpose.
+    """
+    # In UTC, so a change to summer or winter time doesn't stretch the time between two reminders.
+    due, now = due.astimezone(UTC), now.astimezone(UTC)
+
+    def allowed(moment: datetime) -> datetime:
+        return ((quiet and quiet_until(moment, quiet, tz)) or moment).astimezone(UTC)
+
+    if before and now < (early := allowed(due - before)) < due:
+        return early
+    start = max(due, snoozed.astimezone(UTC)) if snoozed else due
+    if now < start:
+        return start
+    if not repeat:
+        return None
+    if quiet:
+        # After the quiet hours the count starts again: 08:00, 09:00 and not 08:00, 08:34.
+        length = datetime.combine(date.min, quiet[1]) - datetime.combine(date.min, quiet[0])
+        end = datetime.combine(now.astimezone(tz).date(), quiet[1], tz)
+        if end > now:
+            end -= timedelta(days=1)
+        if length % timedelta(days=1) >= repeat and end - start >= repeat:
+            start = end.astimezone(UTC)
+    count = (now - start) // repeat
+    # The last one may still be waiting for the end of the quiet hours.
+    if count and (waiting := allowed(start + count * repeat)) > now:
+        return waiting
+    return allowed(start + (count + 1) * repeat)
 
 
 def next_dose(data: TrackerData, default_dose: float | None) -> float | None:

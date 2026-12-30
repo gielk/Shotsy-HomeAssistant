@@ -1,6 +1,8 @@
-"""Select entities: next injection site, chart range and the injection editor."""
+"""Select entities: next injection site, chart range, reminders and the injection editor."""
 
 from __future__ import annotations
+
+from collections.abc import Iterable
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
@@ -8,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .calc import next_site
-from .const import CHART_RANGES
+from .const import CHART_RANGES, REMINDER_BEFORE, REMINDER_REPEAT, REMINDER_SNOOZE
 from .entity import DraftEntity, GLP1Entity
 from .models import Injection
 from .tracker import GLP1ConfigEntry, GLP1Tracker
@@ -21,7 +23,15 @@ async def async_setup_entry(
 ) -> None:
     tracker = entry.runtime_data
     async_add_entities(
-        [SiteSelect(tracker), ChartRangeSelect(tracker), EditInjectionSelect(tracker), DraftSiteSelect(tracker)]
+        [
+            SiteSelect(tracker),
+            ChartRangeSelect(tracker),
+            EditInjectionSelect(tracker),
+            DraftSiteSelect(tracker),
+            ReminderSelect(tracker, "herinnering_vooraf", "reminder_before", REMINDER_BEFORE),
+            ReminderSelect(tracker, "herinnering_herhalen", "reminder_repeat", REMINDER_REPEAT),
+            ReminderSelect(tracker, "herinnering_uitstel", "reminder_snooze", REMINDER_SNOOZE),
+        ]
     )
 
 
@@ -60,6 +70,22 @@ class ChartRangeSelect(GLP1Entity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.tracker.async_set(chart_range=option)
+
+
+class ReminderSelect(GLP1Entity, SelectEntity):
+    """How long before the injection, how often, or how much later to remind."""
+
+    def __init__(self, tracker: GLP1Tracker, key: str, field: str, choices: Iterable[str]) -> None:
+        super().__init__(tracker, key, "select")
+        self._field = field
+        self._attr_options = list(choices)
+
+    @property
+    def current_option(self) -> str:
+        return getattr(self.tracker.records, self._field)
+
+    async def async_select_option(self, option: str) -> None:
+        await self.tracker.async_set(**{self._field: option})
 
 
 class EditInjectionSelect(GLP1Entity, SelectEntity):

@@ -77,6 +77,7 @@ Met de naam *Retatrutide*:
 | `sensor.retatrutide_kliks` | Kliks voor de volgende dosis. Attributen: mg/ml, ml, de dosis na afronden en een tabel van 1 tot 12 mg. |
 | `number.retatrutide_flacon_mg`, `_flacon_water`, `_eenheden_per_klik` | Invoer voor de klikscalculator. |
 | `number.retatrutide_interval`, `_doelgewicht`, `_startgewicht` | Instellingen. |
+| `sensor.retatrutide_volgende_herinnering` | Wanneer de volgende melding komt. Zie [Herinnering](#herinnering) voor de instellingen. |
 | `date.retatrutide_agendadag` | De dag in de agenda. De bijwerking-, calorie-, eiwit- en notitie-entiteiten volgen deze dag. |
 | `number.retatrutide_bijwerking_<naam>`, `number.retatrutide_calorieen`, `_eiwitten`, `text.retatrutide_dagnotitie` | Daglog. |
 | `calendar.retatrutide_agenda` | Injecties, geplande injectie en dagen met bijwerkingen. |
@@ -88,6 +89,7 @@ Met de naam *Retatrutide*:
 | `glp1_tracker.log_injection` | Injectie registreren. Lege velden: geplande dosis, voorgestelde plek, nu. Geeft het ID terug. |
 | `glp1_tracker.update_injection` | Injectie aanpassen (`injection_id`, of `last`). |
 | `glp1_tracker.delete_injection` | Injectie verwijderen (`injection_id`, of `last`). |
+| `glp1_tracker.snooze_reminder` | Stel de herinnering uit, met de ingestelde uitsteltijd of tot een eigen tijdstip. |
 | `glp1_tracker.log_day` | Bijwerkingen, notitie, calorieën of eiwitten voor een dag. |
 | `glp1_tracker.log_weight` | Gewicht met de hand invoeren. |
 | `glp1_tracker.import_shotsy_csv` | Shotsy-export importeren. |
@@ -112,9 +114,28 @@ python dashboard/generate_dashboard.py --prefix retatrutide \
 
 ## Herinnering
 
-`examples/injectie_herinnering.yaml` is een automatisering die een melding stuurt op het geplande tijdstip, met de
-knoppen *Gezet* (registreert de injectie) en *Over 1 uur*. Vervang `notify.mobile_app_jouw_telefoon` door je eigen
-telefoon en plak hem in een nieuwe automatisering (*Bewerken in YAML*).
+`examples/injectie_herinnering.yaml` is een automatisering die een melding stuurt op het geplande tijdstip en die blijft
+herhalen tot de injectie is geregistreerd, met de melding of in het dashboard. Vervang
+`notify.mobile_app_jouw_telefoon` door je eigen telefoon en plak hem in een nieuwe automatisering (*Bewerken in YAML*).
+
+Knoppen in de melding: *Gezet* registreert de injectie met de geplande dosis en prikplek, *Over 1 uur* stelt hem uit en
+*Morgen* herinnert de volgende dag op hetzelfde tijdstip.
+
+De instellingen staan op het tabblad *Instellingen* en zijn gewone entiteiten:
+
+| Instelling | Entiteit | Standaard |
+|---|---|---|
+| Hoe vaak herhalen | `select.retatrutide_herinnering_herhalen` | elk uur |
+| Extra melding vooraf | `select.retatrutide_herinnering_vooraf` | uit |
+| Uitsteltijd van de knop *Over …* | `select.retatrutide_herinnering_uitstel` | 1 uur |
+| Niet storen | `switch.retatrutide_niet_storen` | aan |
+| Niet storen van en tot | `time.retatrutide_niet_storen_van` en `_tot` | 23:00 en 08:00 |
+
+*Niet storen* geldt voor de herhalingen en de melding vooraf. De melding op het geplande tijdstip komt altijd, net als een
+melding die je zelf hebt uitgesteld.
+
+`sensor.retatrutide_volgende_herinnering` geeft het eerstvolgende moment. Een eigen automatisering kan daar met een
+tijdtrigger op reageren. De actie `glp1_tracker.snooze_reminder` stelt uit, met `until` voor een eigen tijdstip.
 
 ## Kliks op de pen
 

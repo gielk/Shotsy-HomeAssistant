@@ -115,6 +115,9 @@
       "volgende_injectie": {
         "name": "Volgende injectie"
       },
+      "volgende_herinnering": {
+        "name": "Volgende herinnering"
+      },
       "gewicht": {
         "name": "Gewicht"
       },
@@ -197,6 +200,37 @@
       },
       "bewerken_prikplek": {
         "name": "Bewerken: prikplek"
+      },
+      "herinnering_vooraf": {
+        "name": "Herinnering vooraf",
+        "state": {
+          "off": "Uit",
+          "1h": "1 uur",
+          "3h": "3 uur",
+          "1d": "1 dag",
+          "2d": "2 dagen"
+        }
+      },
+      "herinnering_herhalen": {
+        "name": "Herinnering herhalen",
+        "state": {
+          "off": "Uit",
+          "15m": "15 minuten",
+          "30m": "30 minuten",
+          "1h": "1 uur",
+          "2h": "2 uur",
+          "4h": "4 uur"
+        }
+      },
+      "herinnering_uitstel": {
+        "name": "Herinnering uitstellen",
+        "state": {
+          "15m": "15 minuten",
+          "30m": "30 minuten",
+          "1h": "1 uur",
+          "2h": "2 uur",
+          "3h": "3 uur"
+        }
       }
     },
     "datetime": {
@@ -240,6 +274,19 @@
     "calendar": {
       "agenda": {
         "name": "Agenda"
+      }
+    },
+    "switch": {
+      "niet_storen": {
+        "name": "Niet storen"
+      }
+    },
+    "time": {
+      "niet_storen_van": {
+        "name": "Niet storen: van"
+      },
+      "niet_storen_tot": {
+        "name": "Niet storen: tot"
       }
     }
   },
@@ -348,6 +395,20 @@
         "injection_id": {
           "name": "Injectie-ID",
           "description": "ID uit de injectielijst, of 'last' voor de laatste."
+        }
+      }
+    },
+    "snooze_reminder": {
+      "name": "Herinnering uitstellen",
+      "description": "Geen herinneringen voor de geplande injectie tot het opgegeven tijdstip.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Medicatie",
+          "description": "Alleen nodig als je meer dan één medicatie bijhoudt."
+        },
+        "until": {
+          "name": "Tot",
+          "description": "Standaard: nu plus de ingestelde uitsteltijd."
         }
       }
     },

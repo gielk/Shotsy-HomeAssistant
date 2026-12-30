@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 DOMAIN = "glp1_tracker"
 STORAGE_VERSION = 1
 
@@ -86,6 +88,32 @@ DEFAULT_SIDE_EFFECTS = [
 SIDE_EFFECT_MAX = 10
 
 CHART_RANGES = ["1m", "3m", "6m", "all"]
+# Choices for the reminder settings. The snooze time is for the "later" button in the notification.
+REMINDER_BEFORE = {
+    "off": None,
+    "1h": timedelta(hours=1),
+    "3h": timedelta(hours=3),
+    "1d": timedelta(days=1),
+    "2d": timedelta(days=2),
+}
+REMINDER_REPEAT = {
+    "off": None,
+    "15m": timedelta(minutes=15),
+    "30m": timedelta(minutes=30),
+    "1h": timedelta(hours=1),
+    "2h": timedelta(hours=2),
+    "4h": timedelta(hours=4),
+}
+REMINDER_SNOOZE = {
+    "15m": timedelta(minutes=15),
+    "30m": timedelta(minutes=30),
+    "1h": timedelta(hours=1),
+    "2h": timedelta(hours=2),
+    "3h": timedelta(hours=3),
+}
+# The reminder sensor moves on this long after a reminder. An automation that triggers on the sensor would miss the
+# reminder if the sensor changed at the same moment.
+REMINDER_HOLD = timedelta(seconds=10)
 # "none" plans by interval only; "0" is Monday.
 WEEKDAY_OPTIONS = ["none", "0", "1", "2", "3", "4", "5", "6"]
 
@@ -104,10 +132,12 @@ ATTR_WEIGHT = "weight_kg"
 ATTR_FILE_PATH = "file_path"
 ATTR_CSV_TEXT = "csv_text"
 ATTR_REPLACE = "replace"
+ATTR_UNTIL = "until"
 
 SERVICE_LOG_INJECTION = "log_injection"
 SERVICE_UPDATE_INJECTION = "update_injection"
 SERVICE_DELETE_INJECTION = "delete_injection"
+SERVICE_SNOOZE_REMINDER = "snooze_reminder"
 SERVICE_LOG_DAY = "log_day"
 SERVICE_LOG_WEIGHT = "log_weight"
 SERVICE_IMPORT_SHOTSY = "import_shotsy_csv"

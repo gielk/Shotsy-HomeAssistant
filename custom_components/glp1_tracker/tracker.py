@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, tzinfo
 import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfLength, UnitOfMass
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -25,6 +25,7 @@ from .calc import (
     ms,
     next_dose,
     next_due,
+    next_reminder,
     next_site,
     pen_dose,
     suggest_site,
@@ -51,6 +52,10 @@ from .const import (
     DEFAULT_TMAX_HOURS,
     DOMAIN,
     MEDICATION_NAMES,
+    REMINDER_BEFORE,
+    REMINDER_HOLD,
+    REMINDER_REPEAT,
+    REMINDER_SNOOZE,
     STORAGE_VERSION,
     UPDATE_INTERVAL_MINUTES,
 )
@@ -91,6 +96,7 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
         self.draft_is_new = False
         self._calc = LevelCalculator(self.model, [])
         self._daily_cache: dict[date, float] = {}
+        self._cancel_reminder: CALLBACK_TYPE | None = None
 
     # ----- configuration -------------------------------------------------
 
@@ -261,23 +267,37 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
             "sites": self.sites,
             "default_dose": self.default_dose,
             # Copies, so changes made meanwhile in the event loop don't interfere.
-            "data": TrackerData(
+            "data": replace(
+                self.records,
                 injections=list(self.records.injections),
                 weights=list(self.records.weights),
                 days=dict(self.records.days),
-                next_dose=self.records.next_dose,
-                next_site=self.records.next_site,
-                next_due_override=self.records.next_due_override,
-                start_weight=self.records.start_weight,
-                goal_weight=self.records.goal_weight,
-                vial_mg=self.records.vial_mg,
-                vial_water_ml=self.records.vial_water_ml,
-                units_per_click=self.records.units_per_click,
             ),
             "calc": self._calc,
             "cache": self._daily_cache,
         }
-        return await self.hass.async_add_executor_job(self._compute, context)
+        result = await self.hass.async_add_executor_job(self._compute, context)
+        self._schedule_reminder(result["next"]["reminder"])
+        return result
+
+    @callback
+    def _schedule_reminder(self, reminder: datetime | None) -> None:
+        """Refresh shortly after the next reminder, to move on to the one after it."""
+        self.async_cancel_reminder()
+        if reminder:
+            self._cancel_reminder = async_track_point_in_utc_time(
+                self.hass, self._reminder_passed, reminder + REMINDER_HOLD
+            )
+
+    async def _reminder_passed(self, now: datetime) -> None:
+        self._cancel_reminder = None
+        await self.async_refresh()
+
+    @callback
+    def async_cancel_reminder(self) -> None:
+        if self._cancel_reminder:
+            self._cancel_reminder()
+            self._cancel_reminder = None
 
     def _compute(self, ctx: dict[str, Any]) -> dict[str, Any]:
         data, calc = ctx["data"], ctx["calc"]
@@ -357,6 +377,7 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
                 "suggested_site": suggest_site(injections, ctx["sites"]),
                 "number": len(injections) + 1,
                 "interval": ctx["interval"],
+                "reminder": self._reminder(data, due, now, tz) if due else None,
             },
             "weight": {
                 "stats": stats,
@@ -381,6 +402,19 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
             "month": month_overview(data, selected, tz, levels),
             "pen": self._pen(data, dose),
         }
+
+    @staticmethod
+    def _reminder(data: TrackerData, due: datetime, now: datetime, tz: tzinfo) -> datetime | None:
+        return next_reminder(
+            due,
+            # A reminder stays the next one until REMINDER_HOLD after its time.
+            now - REMINDER_HOLD,
+            tz,
+            before=REMINDER_BEFORE[data.reminder_before],
+            repeat=REMINDER_REPEAT[data.reminder_repeat],
+            snoozed=data.snoozed_until if data.snoozed_due == due else None,
+            quiet=(data.quiet_from, data.quiet_to) if data.quiet else None,
+        )
 
     @staticmethod
     def _pen(data: TrackerData, dose: float | None) -> dict[str, Any] | None:
@@ -494,6 +528,11 @@ class GLP1Tracker(DataUpdateCoordinator[dict[str, Any]]):
         for key, value in values.items():
             setattr(self.records, key, value)
         await self._async_changed()
+
+    async def async_snooze_reminder(self, until: datetime | None = None) -> None:
+        """No reminders for the planned injection until the given time, or for the chosen snooze time."""
+        until = until or dt_util.now() + REMINDER_SNOOZE[self.records.reminder_snooze]
+        await self.async_set(snoozed_until=until, snoozed_due=self.next_due())
 
     async def async_select_day(self, day: date | None) -> None:
         self.selected_day = None if day == dt_util.now().date() else day

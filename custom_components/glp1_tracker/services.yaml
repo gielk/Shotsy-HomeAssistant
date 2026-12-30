@@ -77,6 +77,16 @@ delete_injection:
       selector:
         text:
 
+snooze_reminder:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: glp1_tracker
+    until:
+      selector:
+        datetime:
+
 log_day:
   fields:
     config_entry_id:

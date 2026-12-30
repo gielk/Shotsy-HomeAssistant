@@ -210,7 +210,6 @@ TEMPLATES = {
         },
     },
     "glp1_segment": {
-        "entity": "select.@P_grafiekperiode",
         "show_icon": False,
         "show_name": True,
         "show_label": False,
@@ -218,7 +217,7 @@ TEMPLATES = {
         "tap_action": {
             "action": "perform-action",
             "perform_action": "select.select_option",
-            "target": {"entity_id": "select.@P_grafiekperiode"},
+            "target": {"entity_id": "[[[ return entity.entity_id; ]]]"},
             "data": {"option": "[[[ return variables.optie; ]]]"},
         },
         "hold_action": {"action": "none"},
@@ -403,6 +402,94 @@ def value_row(
                     },
                 }
             }
+        },
+    }
+
+
+def segment(entity: str, option: str, name: str) -> dict:
+    return {
+        "type": "custom:button-card",
+        "template": "glp1_segment",
+        "entity": entity,
+        "name": name,
+        "variables": {"optie": option},
+    }
+
+
+def with_buttons(row: dict, buttons: list[dict]) -> dict:
+    """The row with buttons side by side below it."""
+    fields = {f"o{n}": {"card": button} for n, button in enumerate(buttons)}
+    row["custom_fields"]["knoppen"] = {
+        "card": {
+            "type": "custom:button-card",
+            "show_icon": False,
+            "show_name": False,
+            "tap_action": {"action": "none"},
+            "hold_action": {"action": "none"},
+            "custom_fields": fields,
+            "styles": {
+                "card": css(padding="0", background="none", box_shadow="none", border="none"),
+                "grid": css(
+                    grid_template_areas=f'"{" ".join(fields)}"',
+                    grid_template_columns=f"repeat({len(fields)}, minmax(0, 1fr))",
+                    column_gap="6px",
+                ),
+            },
+        }
+    }
+    row["styles"] |= {
+        "grid": css(grid_template_areas='"i n right" "i l right" "knoppen knoppen knoppen"'),
+        "custom_fields": {"knoppen": css(margin_top="12px", justify_self="stretch")},
+    }
+    return row
+
+
+def choice_row(entity: str, icon: str, name: str, label: str, options: dict[str, str]) -> dict:
+    """A setting with a button for each choice."""
+    row = {
+        "type": "custom:button-card",
+        "template": "glp1_rij",
+        "entity": entity,
+        "icon": icon,
+        "name": name,
+        "label": label,
+        "tap_action": {"action": "none"},
+        "custom_fields": {},
+        "styles": {},
+    }
+    return with_buttons(row, [segment(entity, *option) for option in options.items()])
+
+
+def toggle_row(entity: str, icon: str, name: str, label: str, triggers: tuple[str, ...] = ()) -> dict:
+    """A setting that is on or off."""
+    return {
+        "type": "custom:button-card",
+        "template": "glp1_rij",
+        "entity": entity,
+        "triggers_update": [entity, *triggers],
+        "icon": icon,
+        "name": name,
+        "label": label,
+        "tap_action": {"action": "toggle"},
+        "custom_fields": {
+            "right": js(
+                """
+const on = entity?.state === 'on';
+return `<div style="width:46px;height:28px;border-radius:14px;position:relative;background:${on ? 'var(--primary-color)' : 'color-mix(in srgb, var(--primary-text-color) 18%, transparent)'}"><div style="position:absolute;top:3px;left:${on ? 21 : 3}px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)"></div></div>`;
+"""
+            )
+        },
+        "styles": {
+            "img_cell": [
+                {
+                    "background": "[[[ return entity?.state === 'on' ? 'color-mix(in srgb, var(--primary-color) 18%, transparent)' : 'color-mix(in srgb, var(--primary-text-color) 8%, transparent)'; ]]]"
+                }
+            ],
+            "icon": [
+                {
+                    "color": "[[[ return entity?.state === 'on' ? 'var(--primary-color)' : 'var(--secondary-text-color)'; ]]]"
+                }
+            ],
         },
     }
 
@@ -1183,7 +1270,7 @@ range_buttons = {
     "columns": 4,
     "square": False,
     "cards": [
-        {"type": "custom:button-card", "template": "glp1_segment", "name": name, "variables": {"optie": key}}
+        segment("select.@P_grafiekperiode", key, name)
         for key, name in (("1m", "1 maand"), ("3m", "3 maanden"), ("6m", "6 maanden"), ("all", "Altijd"))
     ],
 }
@@ -1760,7 +1847,7 @@ return ok('text.@P_dagnotitie') ? t : 'Tik om een notitie toe te voegen';
     ],
 }
 
-settings_cards = [
+schedule_settings = [
     value_row(
         "number.@P_interval",
         "mdi:calendar-sync",
@@ -1771,12 +1858,6 @@ settings_cards = [
         1,
         28,
         0,
-    ),
-    value_row(
-        "number.@P_doelgewicht", "mdi:flag", "Doelgewicht", "Voor 'Naar doel' en de voortgang", "kg", 0.5, 0, 400, 1
-    ),
-    value_row(
-        "number.@P_startgewicht", "mdi:flag-outline", "Startgewicht", "Standaard je eerste meting", "kg", 0.5, 0, 400, 1
     ),
     {
         "type": "custom:button-card",
@@ -1793,37 +1874,76 @@ return ok(e) ? `${dag(st(e))} om ${tijd(st(e))} · tik om te verzetten` : 'Nog n
         "tap_action": {"action": "more-info"},
         "custom_fields": {"right": CHEVRON},
     },
-    {
-        "type": "custom:button-card",
-        "template": "glp1_rij",
-        "entity": REMINDER,
-        "icon": "mdi:bell-ring-outline",
-        "name": "Herinnering op iPhone",
-        "label": js(
-            "return st('REMINDER') === 'on' ? 'Melding op het geplande tijdstip' : 'Uit';".replace("REMINDER", REMINDER)
+    value_row(
+        "number.@P_doelgewicht", "mdi:flag", "Doelgewicht", "Voor 'Naar doel' en de voortgang", "kg", 0.5, 0, 400, 1
+    ),
+    value_row(
+        "number.@P_startgewicht", "mdi:flag-outline", "Startgewicht", "Standaard je eerste meting", "kg", 0.5, 0, 400, 1
+    ),
+]
+
+reminder_settings = [
+    toggle_row(
+        REMINDER,
+        "mdi:bell-ring-outline",
+        "Herinnering op iPhone",
+        js(
+            """
+if (entity?.state !== 'on') return 'Uit';
+const e = 'sensor.@P_volgende_herinnering';
+return ok(e) ? `Volgende melding ${dag(st(e))} om ${tijd(st(e))}` : 'Geen melding gepland';
+"""
         ),
-        "tap_action": {"action": "toggle"},
-        "custom_fields": {
-            "right": js(
-                """
-const on = st('REMINDER') === 'on';
-return `<div style="width:46px;height:28px;border-radius:14px;position:relative;background:${on ? 'var(--primary-color)' : 'color-mix(in srgb, var(--primary-text-color) 18%, transparent)'}"><div style="position:absolute;top:3px;left:${on ? 21 : 3}px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3)"></div></div>`;
-""".replace("REMINDER", REMINDER)
-            )
-        },
-        "styles": {
-            "img_cell": [
-                {
-                    "background": "[[[ return entity?.state === 'on' ? 'color-mix(in srgb, var(--primary-color) 18%, transparent)' : 'color-mix(in srgb, var(--primary-text-color) 8%, transparent)'; ]]]"
-                }
-            ],
-            "icon": [
-                {
-                    "color": "[[[ return entity?.state === 'on' ? 'var(--primary-color)' : 'var(--secondary-text-color)'; ]]]"
-                }
-            ],
-        },
-    },
+        ("sensor.@P_volgende_herinnering",),
+    ),
+    choice_row(
+        "select.@P_herinnering_herhalen",
+        "mdi:bell-badge-outline",
+        "Blijven herinneren",
+        js(
+            """
+const hoe = {'15m': 'Elk kwartier', '30m': 'Elk half uur', '1h': 'Elk uur', '2h': 'Elke 2 uur', '4h': 'Elke 4 uur'}[entity?.state];
+return hoe ? `${hoe}, tot je prik is geregistreerd` : 'Eén melding op het geplande tijdstip';
+"""
+        ),
+        {"off": "Uit", "15m": "15 min", "30m": "30 min", "1h": "1 uur", "2h": "2 uur", "4h": "4 uur"},
+    ),
+    with_buttons(
+        toggle_row(
+            "switch.@P_niet_storen",
+            "mdi:weather-night",
+            "Niet storen",
+            js("return entity?.state === 'on' ? 'Geen herhalingen tussen deze tijden' : 'Ook in de nacht herhalen';"),
+            ("time.@P_niet_storen_van", "time.@P_niet_storen_tot"),
+        ),
+        [
+            {
+                "type": "custom:button-card",
+                "template": "glp1_segment",
+                "entity": f"time.@P_niet_storen_{key}",
+                # The row fills this in, so ``entity`` would be the switch.
+                "name": js(f"return `{label} ${{(st('time.@P_niet_storen_{key}') || '').slice(0, 5)}}`;"),
+                "tap_action": {"action": "more-info"},
+            }
+            for key, label in (("van", "Van"), ("tot", "Tot"))
+        ],
+    ),
+    choice_row(
+        "select.@P_herinnering_vooraf",
+        "mdi:bell-plus-outline",
+        "Vooraf herinneren",
+        "Een extra melding voor het geplande tijdstip",
+        {"off": "Uit", "1h": "1 uur", "3h": "3 uur", "1d": "1 dag", "2d": "2 dagen"},
+    ),
+    choice_row(
+        "select.@P_herinnering_uitstel",
+        "mdi:bell-sleep-outline",
+        "Uitstellen",
+        "Zo lang wacht de knop 'Over …' in de melding",
+        {"15m": "15 min", "30m": "30 min", "1h": "1 uur", "2h": "2 uur", "3h": "3 uur"},
+    ),
+]
+help_settings = [
     {
         "type": "custom:button-card",
         "template": "glp1_rij",
@@ -1847,7 +1967,7 @@ return `<div style="width:46px;height:28px;border-radius:14px;position:relative;
             "template": "glp1_rij",
             "icon": "mdi:help-circle-outline",
             "name": "Hoe werkt het?",
-            "label": "Niveau, planning, gewicht en je gegevens",
+            "label": "Niveau, planning, herinneringen en je gegevens",
             "tap_action": {"action": "none"},
             "styles": {"card": [{"background": "none"}, {"box-shadow": "none"}, {"border": "none"}]},
         },
@@ -1863,6 +1983,9 @@ return `<div style="width:46px;height:28px;border-radius:14px;position:relative;
                     "**Planning.** De volgende injectie komt het aantal dagen na de vorige, of op de vaste weekdag als "
                     "die is ingesteld. Met *Verzetten* zet je hem eenmalig anders. Na een registratie gaat de "
                     "planning weer vanzelf.\n\n"
+                    "**Herinneringen.** Op het geplande tijdstip krijg je altijd een melding. Daarna komt hij terug tot de "
+                    "prik is geregistreerd, met de knop *Gezet* of in het dashboard. *Over …* en *Morgen* in de melding "
+                    "stellen hem uit. *Niet storen* geldt voor de herhalingen en de melding vooraf.\n\n"
                     "**Achteraf invullen of aanpassen.** *Andere datum* en *Injectie toevoegen* registreren een injectie "
                     "op een eerder moment. Tik op een injectie in de lijst om hem te bewerken of te verwijderen.\n\n"
                     "**Kliks.** Medicatie gedeeld door water geeft de sterkte in mg/ml. De dosis gedeeld door de sterkte "
@@ -1975,11 +2098,11 @@ def build(prefix: str, health_prefix: str | None = None) -> dict:
             "title": "Instellingen",
             "icon": "mdi:cog",
             "card": responsive(
-                ["waarden overig", "uitleg overig"],
-                ["waarden overig uitleg"],
-                waarden=settings_cards[:3],
-                overig=settings_cards[3:6],
-                uitleg=settings_cards[6:],
+                ["schema herinnering", "uitleg herinnering"],
+                ["schema herinnering uitleg"],
+                schema=schedule_settings,
+                herinnering=reminder_settings,
+                uitleg=help_settings,
             ),
         },
     ]
