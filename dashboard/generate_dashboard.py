@@ -3,7 +3,7 @@
 Usage: python generate_dashboard.py [--prefix retatrutide] [--json out.json] [--yaml out.yaml]
 
 Needs these HACS cards: button-card, apexcharts-card, simple-tabs, expander-card,
-stack-in-card and config-template-card.
+stack-in-card, config-template-card and layout-card.
 """
 
 from __future__ import annotations
@@ -134,7 +134,14 @@ TEMPLATES = {
                 align_self="center",
             ),
             "icon": css(width="24px", color="var(--primary-color)"),
-            "name": css(justify_self="start", align_self="end", font_size="15px", font_weight="600", text_align="left"),
+            "name": css(
+                justify_self="start",
+                align_self="end",
+                font_size="15px",
+                font_weight="600",
+                text_align="left",
+                white_space="normal",
+            ),
             "label": css(
                 justify_self="start",
                 align_self="start",
@@ -252,7 +259,14 @@ TEMPLATES = {
                 background="color-mix(in srgb, var(--primary-color) 18%, transparent)",
             ),
             "icon": css(width="22px", color="var(--primary-color)"),
-            "name": css(justify_self="start", align_self="end", font_size="14px", font_weight="600"),
+            "name": css(
+                white_space="normal",
+                justify_self="start",
+                align_self="end",
+                font_size="14px",
+                font_weight="600",
+                text_align="left",
+            ),
             "label": css(
                 justify_self="start",
                 align_self="start",
@@ -1021,6 +1035,7 @@ history_all = {
     "type": "custom:expander-card",
     "expanded": False,
     "title-card-button-overlay": True,
+    "title-card-clickable": True,
     "padding": "0px",
     "title-card-padding": "0px",
     "child-padding": "0px",
@@ -1502,7 +1517,7 @@ return new Date(y, m - 1, 1).toLocaleDateString('nl-NL', {month: 'long', year: '
             grid_template_columns="1fr auto 44px 44px",
             column_gap="8px",
         ),
-        "name": css(justify_self="start", font_size="20px", font_weight="700", text_transform="capitalize"),
+        "name": css(justify_self="start", font_size="17px", font_weight="700", text_transform="capitalize"),
         "custom_fields": {
             "weekdagen": css(justify_self="stretch", margin_top="12px"),
             "dagen": css(justify_self="stretch", margin_top="4px"),
@@ -1822,6 +1837,7 @@ return `<div style="width:46px;height:28px;border-radius:14px;position:relative;
         "type": "custom:expander-card",
         "expanded": False,
         "title-card-button-overlay": True,
+        "title-card-clickable": True,
         "padding": "0px",
         "title-card-padding": "0px",
         "child-padding": "0px 16px 14px 16px",
@@ -1864,30 +1880,108 @@ return `<div style="width:46px;height:28px;border-radius:14px;position:relative;
 # ----- dashboard -------------------------------------------------------------
 
 
+# Two columns on a tablet or small laptop window, three on a desktop. Between the first two ranges Home Assistant
+# shows its sidebar next to the dashboard, which leaves too little room for two.
+TWO_COLUMNS = ("(min-width: 800px) and (max-width: 870px)", "(min-width: 1080px) and (max-width: 1439px)")
+THREE_COLUMNS = "(min-width: 1440px)"
+
+
+def responsive(two: list[str], three: list[str], **blocks: list[dict]) -> dict:
+    """The blocks below each other on a phone, in the order given, and side by side on wider screens.
+
+    ``two`` and ``three`` are the rows of the grid areas. The last row takes the height that is left, so a tall block
+    does not push the blocks next to it apart.
+    """
+
+    def areas(rows: list[str]) -> dict:
+        return {
+            "grid-template-areas": " ".join(f'"{row}"' for row in rows),
+            "grid-template-columns": f"repeat({len(rows[0].split())}, minmax(0, 1fr))",
+            "grid-template-rows": " ".join(["auto"] * (len(rows) - 1) + ["1fr"]),
+        }
+
+    return {
+        "type": "custom:layout-card",
+        "layout_type": "custom:grid-layout",
+        "layout": {
+            # layout-card puts this in a style rule. The second part removes the margin it gives every card, so all gaps
+            # are the same size.
+            "margin": "0; --masonry-view-card-margin: 0",
+            "padding": "0",
+            "grid-gap": "8px",
+            "place-items": "start stretch",
+            "grid-template-areas": " ".join(f'"{name}"' for name in blocks),
+            "grid-template-columns": "minmax(0, 1fr)",
+            "mediaquery": {**{query: areas(two) for query in TWO_COLUMNS}, THREE_COLUMNS: areas(three)},
+        },
+        "cards": [
+            {"type": "vertical-stack", "cards": cards, "view_layout": {"grid-area": name}}
+            for name, cards in blocks.items()
+        ],
+    }
+
+
 def build(prefix: str, health_prefix: str | None = None) -> dict:
+    below_chart = "gezondheid" if health_prefix else "gewicht"
     tabs = [
         {
             "title": "Overzicht",
             "icon": "mdi:clipboard-text-outline",
-            "cards": [next_card, editor_card, level_card, level_chart, summary_card],
+            "card": responsive(
+                ["prik niveau", "cijfers niveau"],
+                ["prik niveau niveau", "cijfers niveau niveau"],
+                prik=[next_card, editor_card],
+                niveau=[level_card, level_chart],
+                cijfers=[summary_card],
+            ),
         },
         {
             "title": "Injecties",
             "icon": "mdi:needle",
-            "cards": [plan_card, clicks_card, site_card, editor_card, history_recent, history_all],
+            "card": responsive(
+                ["plan lijst", "kliks lijst", "plek lijst"],
+                ["plan kliks lijst", "plek kliks lijst"],
+                plan=[plan_card],
+                kliks=[clicks_card],
+                plek=[site_card],
+                lijst=[editor_card, history_recent, history_all],
+            ),
         },
         {
             "title": "Resultaten",
             "icon": "mdi:chart-bar",
-            "cards": [range_buttons, stats_card, weight_chart, progress_card, dose_stats_card]
-            + ([health_card(health_prefix)] if health_prefix else []),
+            "card": responsive(
+                ["cijfers gewicht", "voortgang gewicht", f"dosis {below_chart}"],
+                ["cijfers gewicht gewicht", "voortgang gewicht gewicht", f"dosis {below_chart} {below_chart}"],
+                cijfers=[range_buttons, stats_card],
+                gewicht=[weight_chart],
+                voortgang=[progress_card],
+                dosis=[dose_stats_card],
+                **({"gezondheid": [health_card(health_prefix)]} if health_prefix else {}),
+            ),
         },
         {
             "title": "Agenda",
             "icon": "mdi:calendar-month",
-            "cards": [month_grid, day_card, side_effects_card, food_card],
+            "card": responsive(
+                ["maand dag", "eten dag"],
+                ["maand dag eten"],
+                maand=[month_grid],
+                dag=[day_card, side_effects_card],
+                eten=[food_card],
+            ),
         },
-        {"title": "Instellingen", "icon": "mdi:cog", "cards": settings_cards},
+        {
+            "title": "Instellingen",
+            "icon": "mdi:cog",
+            "card": responsive(
+                ["waarden overig", "uitleg overig"],
+                ["waarden overig uitleg"],
+                waarden=settings_cards[:3],
+                overig=settings_cards[3:6],
+                uitleg=settings_cards[6:],
+            ),
+        },
     ]
     config = {
         "title": "Medicatie",
@@ -1904,17 +1998,19 @@ def build(prefix: str, health_prefix: str | None = None) -> dict:
                 "path": "medicatie",
                 "icon": "mdi:needle",
                 "type": "sections",
-                "max_columns": 1,
+                "max_columns": 3,
                 "badges": [],
                 "sections": [
                     {
                         "type": "grid",
+                        "column_span": 3,
                         "cards": [
                             {"type": "heading", "heading": "Retatrutide", "icon": "mdi:needle"},
                             {
                                 "type": "custom:simple-tabs",
                                 "tabs_alignment": "start",
                                 "remember_tab": True,
+                                "grid_options": {"columns": "full"},
                                 "tabs": tabs,
                             },
                         ],

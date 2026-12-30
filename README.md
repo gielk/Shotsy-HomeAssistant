@@ -97,7 +97,10 @@ Met de naam *Retatrutide*:
 
 `dashboard/glp1_dashboard.yaml` is een dashboard met tabbladen *Overzicht*, *Injecties*, *Resultaten*, *Agenda* en
 *Instellingen*. Het heeft deze HACS-kaarten nodig: button-card, apexcharts-card, Simple Tabs Card, expander-card,
-Stack In Card en config-template-card.
+Stack In Card, config-template-card en layout-card.
+
+De indeling past zich aan het scherm aan: één kolom op een telefoon, twee op een tablet of klein laptopvenster en drie
+vanaf 1440 pixels breed.
 
 Maak een nieuw dashboard, open de *Raw configuration editor* en plak de inhoud. Voor een andere naam dan
 *Retatrutide*, of met een kaart voor gezondheidsgegevens van je telefoon, maak je het opnieuw aan:
